@@ -1,4 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { CONDITION_SOURCE_LABELS, OPS_FOR_CONDITION } from "../../../lib/flows/conditions";
 import { formatMs } from "../../../lib/flows/flows";
@@ -342,31 +347,35 @@ export function InlineFieldEditor({
       }}
     >
       {node.type === "run-request" && target.field === "requestId" && (
-        <label className="step-inline-field">
-          <span>Saved request</span>
-          <select
-            autoFocus
-            value={fields.requestId ?? ""}
-            onChange={(e) => tryCommit({ requestId: e.target.value }, true)}
+        <div className="step-inline-field">
+          <Label className="text-[11px] text-muted-foreground">Saved request</Label>
+          <Select
+            value={fields.requestId || "__none__"}
+            onValueChange={(v) => tryCommit({ requestId: v === "__none__" ? "" : v }, true)}
           >
-            <option value="">Pick a saved request...</option>
-            {items.requests.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.request.method} {r.path.join(" › ")}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger size="sm" className="text-xs">
+              <SelectValue placeholder="Pick a saved request..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">Pick a saved request...</SelectItem>
+              {items.requests.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.request.method} {r.path.join(" › ")}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
 
       {node.type === "run-request" && target.field === "take" && (
         <>
           <div className="step-inline-editor-row">
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Placeholder name</span>
-              <input
+              <Input
                 autoFocus
-                className="mono"
+                className="mono h-7 text-xs"
                 list={`${uid}-take-names`}
                 value={fields.name ?? ""}
                 placeholder={takeHints.names[0] ?? "name"}
@@ -374,18 +383,18 @@ export function InlineFieldEditor({
                 spellCheck={false}
                 onChange={(e) => update("name", e.target.value, !isAddingSubItem)}
               />
-            </label>
-            <label className="step-inline-field">
+            </Label>
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Value</span>
-              <input
-                className="mono"
+              <Input
+                className="mono h-7 text-xs"
                 list={`${uid}-take-values`}
                 value={fields.value ?? ""}
                 placeholder={takeHints.values[0] ?? "{{name}}"}
                 spellCheck={false}
                 onChange={(e) => update("value", e.target.value, !isAddingSubItem)}
               />
-            </label>
+            </Label>
           </div>
           <datalist id={`${uid}-take-names`}>
             {takeHints.names.map((n) => <option key={n} value={n} />)}
@@ -398,40 +407,40 @@ export function InlineFieldEditor({
 
       {node.type === "run-request" && target.field === "keep" && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>JSON path</span>
-            <input
+            <Input
               autoFocus
-              className="mono"
+              className="mono h-7 text-xs"
               value={fields.path ?? ""}
               placeholder="json.city"
               aria-invalid={Boolean(error)}
               spellCheck={false}
               onChange={(e) => update("path", e.target.value, !isAddingSubItem)}
             />
-          </label>
-          <label className="step-inline-field">
+          </Label>
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>Variable name</span>
-            <input
-              className="mono"
+            <Input
+              className="mono h-7 text-xs"
               value={fields.name ?? ""}
               placeholder="name"
               aria-invalid={Boolean(error)}
               spellCheck={false}
               onChange={(e) => update("name", e.target.value, !isAddingSubItem)}
             />
-          </label>
+          </Label>
         </div>
       )}
 
       {node.type === "run-request" && target.field === "assertion" && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
-            <span>Check</span>
-            <select
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Check</Label>
+            <Select
               value={fields.source ?? "json"}
-              onChange={(e) => {
-                const source = e.target.value as AssertionSource;
+              onValueChange={(v) => {
+                const source = v as AssertionSource;
                 const ops = OPS_FOR_SOURCE[source];
                 const op = ops.includes(fields.op as AssertionOp) ? fields.op : ops[0];
                 const next = { ...fields, source, op };
@@ -442,262 +451,307 @@ export function InlineFieldEditor({
                 } else tryCommit(next, false);
               }}
             >
-              {ASSERTION_SOURCES.map((s) => (
-                <option key={s} value={s}>{SOURCE_LABELS[s]}</option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ASSERTION_SOURCES.map((s) => (
+                  <SelectItem key={s} value={s}>{SOURCE_LABELS[s]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {(fields.source === "json" || fields.source === "header") && (
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>{fields.source === "json" ? "JSON path" : "Header"}</span>
-              <input
+              <Input
                 autoFocus
-                className="mono"
+                className="mono h-7 text-xs"
                 value={fields.property ?? ""}
                 placeholder={fields.source === "json" ? "args.name" : "Content-Type"}
                 spellCheck={false}
                 onChange={(e) => update("property", e.target.value, !isAddingSubItem)}
               />
-            </label>
+            </Label>
           )}
-          <label className="step-inline-field">
-            <span>Condition</span>
-            <select
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Condition</Label>
+            <Select
               value={fields.op ?? "eq"}
-              onChange={(e) => update("op", e.target.value, !isAddingSubItem)}
+              onValueChange={(v) => update("op", v, !isAddingSubItem)}
             >
-              {OPS_FOR_SOURCE[(fields.source as AssertionSource) || "json"].map((op) => (
-                <option key={op} value={op}>{OP_LABELS[op]}</option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {OPS_FOR_SOURCE[(fields.source as AssertionSource) || "json"].map((op) => (
+                  <SelectItem key={op} value={op}>{OP_LABELS[op]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {opNeedsValue((fields.op as AssertionOp) || "eq") && (
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Expected</span>
-              <input
+              <Input
                 autoFocus={fields.source !== "json" && fields.source !== "header"}
-                className="mono"
+                className="mono h-7 text-xs"
                 value={fields.expected ?? ""}
                 placeholder="{{name}}"
                 spellCheck={false}
                 onChange={(e) => update("expected", e.target.value, !isAddingSubItem)}
               />
-            </label>
+            </Label>
           )}
         </div>
       )}
 
       {"retry" in node && (target.field === "retry" || target.field === "retry.delayMs" || target.field === "retry.times") && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>Wait before retry</span>
-            <input
+            <Input
               autoFocus={target.field !== "retry.times"}
-              className="mono"
+              className="mono h-7 text-xs"
               value={fields.delay ?? "5 s"}
               placeholder="5 s"
               aria-invalid={Boolean(error)}
               spellCheck={false}
               onChange={(e) => update("delay", e.target.value, false)}
             />
-          </label>
-          <label className="step-inline-field">
+          </Label>
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>Up to (times)</span>
-            <input
+            <Input
               autoFocus={target.field === "retry.times"}
               type="number"
               min={0}
               max={100}
+              className="h-7 text-xs"
               value={fields.times ?? "3"}
               aria-invalid={Boolean(error)}
               onChange={(e) => update("times", e.target.value, false)}
             />
-          </label>
+          </Label>
         </div>
       )}
 
       {node.type === "run-suite" && target.field === "suiteId" && (
-        <label className="step-inline-field">
-          <span>Suite</span>
-          <select autoFocus value={fields.suiteId ?? ""} onChange={(e) => tryCommit({ suiteId: e.target.value }, true)}>
-            <option value="">Pick a suite...</option>
-            {items.suites.map((s) => (
-              <option key={s.id} value={s.id}>{s.name || "(unnamed)"}</option>
-            ))}
-          </select>
-        </label>
+        <div className="step-inline-field">
+          <Label className="text-[11px] text-muted-foreground">Suite</Label>
+          <Select value={fields.suiteId || "__none__"} onValueChange={(v) => tryCommit({ suiteId: v === "__none__" ? "" : v }, true)}>
+            <SelectTrigger size="sm" className="text-xs">
+              <SelectValue placeholder="Pick a suite..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">Pick a suite...</SelectItem>
+              {items.suites.map((s) => (
+                <SelectItem key={s.id} value={s.id}>{s.name || "(unnamed)"}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
 
       {node.type === "run-case" && target.field === "caseId" && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
-            <span>Suite</span>
-            <select
-              autoFocus
-              value={fields.suiteId ?? ""}
-              onChange={(e) => {
-                const suiteId = e.target.value;
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Suite</Label>
+            <Select
+              value={fields.suiteId || "__none__"}
+              onValueChange={(v) => {
+                const suiteId = v === "__none__" ? "" : v;
                 const firstCase = items.suites.find((s) => s.id === suiteId)?.cases[0]?.id ?? "";
                 tryCommit({ suiteId, caseId: firstCase }, false);
               }}
             >
-              <option value="">Pick a suite...</option>
-              {items.suites.map((s) => (
-                <option key={s.id} value={s.id}>{s.name || "(unnamed)"}</option>
-              ))}
-            </select>
-          </label>
-          <label className="step-inline-field">
-            <span>Case</span>
-            <select value={fields.caseId ?? ""} onChange={(e) => tryCommit({ ...fields, caseId: e.target.value }, true)}>
-              <option value="">Pick a case...</option>
-              {(items.suites.find((s) => s.id === fields.suiteId)?.cases ?? []).map((c) => (
-                <option key={c.id} value={c.id}>{c.name || "(unnamed)"}</option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue placeholder="Pick a suite..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Pick a suite...</SelectItem>
+                {items.suites.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>{s.name || "(unnamed)"}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Case</Label>
+            <Select value={fields.caseId || "__none__"} onValueChange={(v) => tryCommit({ ...fields, caseId: v === "__none__" ? "" : v }, true)}>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue placeholder="Pick a case..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Pick a case...</SelectItem>
+                {(items.suites.find((s) => s.id === fields.suiteId)?.cases ?? []).map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name || "(unnamed)"}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       )}
 
       {node.type === "if" && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
-            <span>Check</span>
-            <select
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Check</Label>
+            <Select
               value={fields.source ?? "last-result"}
-              onChange={(e) => {
-                const source = e.target.value as ConditionSource;
+              onValueChange={(v) => {
+                const source = v as ConditionSource;
                 const ops = OPS_FOR_CONDITION[source];
                 const op = ops.includes(fields.op as AssertionOp) ? fields.op : ops[0];
                 const expected = source === "last-result" ? "passed" : fields.expected ?? "";
                 tryCommit({ ...fields, source, op, expected }, false);
               }}
             >
-              {CONDITION_SOURCES.map((s) => (
-                <option key={s} value={s}>{CONDITION_SOURCE_LABELS[s]}</option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CONDITION_SOURCES.map((s) => (
+                  <SelectItem key={s} value={s}>{CONDITION_SOURCE_LABELS[s]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {(fields.source === "variable" || fields.source === "header" || fields.source === "json") && (
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>{fields.source === "variable" ? "Variable" : fields.source === "header" ? "Header" : "JSON path"}</span>
-              <input
+              <Input
                 autoFocus
-                className="mono"
+                className="mono h-7 text-xs"
                 value={fields.property ?? ""}
                 aria-invalid={Boolean(error)}
                 placeholder={fields.source === "variable" ? "token" : fields.source === "header" ? "Content-Type" : "$.data.id"}
                 spellCheck={false}
                 onChange={(e) => update("property", e.target.value)}
               />
-            </label>
+            </Label>
           )}
-          <label className="step-inline-field">
-            <span>Condition</span>
-            <select value={fields.op ?? "eq"} onChange={(e) => update("op", e.target.value)}>
-              {OPS_FOR_CONDITION[(fields.source as ConditionSource) || "last-result"].map((op) => (
-                <option key={op} value={op}>{OP_LABELS[op]}</option>
-              ))}
-            </select>
-          </label>
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Condition</Label>
+            <Select value={fields.op ?? "eq"} onValueChange={(v) => update("op", v)}>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {OPS_FOR_CONDITION[(fields.source as ConditionSource) || "last-result"].map((op) => (
+                  <SelectItem key={op} value={op}>{OP_LABELS[op]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {opNeedsValue((fields.op as AssertionOp) || "eq") && (
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Value</span>
               {fields.source === "last-result" ? (
-                <select value={fields.expected === "failed" ? "failed" : "passed"} onChange={(e) => update("expected", e.target.value)}>
-                  <option value="passed">passed</option>
-                  <option value="failed">failed</option>
-                </select>
+                <Select value={fields.expected === "failed" ? "failed" : "passed"} onValueChange={(v) => update("expected", v)}>
+                  <SelectTrigger size="sm" className="text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="passed">passed</SelectItem>
+                    <SelectItem value="failed">failed</SelectItem>
+                  </SelectContent>
+                </Select>
               ) : (
-                <input
+                <Input
                   autoFocus={fields.source !== "variable" && fields.source !== "header" && fields.source !== "json"}
-                  className="mono"
+                  className="mono h-7 text-xs"
                   value={fields.expected ?? ""}
                   spellCheck={false}
                   onChange={(e) => update("expected", e.target.value)}
                 />
               )}
-            </label>
+            </Label>
           )}
         </div>
       )}
 
       {node.type === "wait" && (
-        <label className="step-inline-field">
+        <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
           <span>Duration (for example 5 s or 500 ms)</span>
-          <input
+          <Input
             autoFocus
-            className="mono"
+            className="mono h-7 text-xs"
             value={fields.ms ?? ""}
             aria-invalid={Boolean(error)}
             spellCheck={false}
             onChange={(e) => update("ms", e.target.value)}
           />
-        </label>
+        </Label>
       )}
 
       {node.type === "set-var" && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>Variable name</span>
-            <input
+            <Input
               autoFocus={target.field !== "value"}
-              className="mono"
+              className="mono h-7 text-xs"
               value={fields.name ?? ""}
               aria-invalid={Boolean(error)}
               placeholder="e.g. token"
               spellCheck={false}
               onChange={(e) => update("name", e.target.value)}
             />
-          </label>
-          <label className="step-inline-field">
+          </Label>
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>Value</span>
-            <input
+            <Input
               autoFocus={target.field === "value"}
-              className="mono"
+              className="mono h-7 text-xs"
               value={fields.value ?? ""}
               placeholder="Value or {{variable}}"
               spellCheck={false}
               onChange={(e) => update("value", e.target.value)}
             />
-          </label>
+          </Label>
         </div>
       )}
 
       {node.type === "end-row" && (
         <div className="step-inline-editor-row">
-          <label className="step-inline-field">
-            <span>Row result</span>
-            <select autoFocus={target.field === "result"} value={fields.result ?? "skipped"} onChange={(e) => update("result", e.target.value)}>
-              <option value="skipped">skipped</option>
-              <option value="passed">passed</option>
-              <option value="failed">failed</option>
-            </select>
-          </label>
-          <label className="step-inline-field">
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Row result</Label>
+            <Select value={fields.result ?? "skipped"} onValueChange={(v) => update("result", v)}>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="skipped">skipped</SelectItem>
+                <SelectItem value="passed">passed</SelectItem>
+                <SelectItem value="failed">failed</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>Reason</span>
-            <input
+            <Input
               autoFocus={target.field !== "result"}
-              className="mono"
+              className="mono h-7 text-xs"
               value={fields.reason ?? ""}
               placeholder="Optional reason"
               spellCheck={false}
               onChange={(e) => update("reason", e.target.value)}
             />
-          </label>
+          </Label>
         </div>
       )}
 
       {node.type === "loop" && (
         <>
           <div className="step-inline-editor-row">
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>CSV name</span>
-              <input value={fields.name ?? ""} onChange={(e) => update("name", e.target.value, false)} />
-            </label>
-            <button type="button" className="secondary" onClick={() => fileRef.current?.click()}>
+              <Input className="h-7 text-xs" value={fields.name ?? ""} onChange={(e) => update("name", e.target.value, false)} />
+            </Label>
+            <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
               Load CSV file...
-            </button>
+            </Button>
             <input
               ref={fileRef}
               type="file"
@@ -711,60 +765,64 @@ export function InlineFieldEditor({
               }}
             />
           </div>
-          <label className="step-inline-field">
+          <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
             <span>CSV data</span>
             <CsvTextBox value={fields.text ?? ""} invalid={Boolean(error)} onChange={(text) => update("text", text, false)} />
-          </label>
+          </Label>
         </>
       )}
 
       {node.type === "schedule" && (
         <div className="step-inline-editor-row">
-          <label className="check small">
-            <input
-              type="checkbox"
+          <Label className="check small flex cursor-pointer items-center gap-1.5 text-xs font-normal text-foreground">
+            <Checkbox
               checked={fields.enabled === "true"}
-              onChange={(e) => update("enabled", e.target.checked ? "true" : "false")}
+              onCheckedChange={(c) => update("enabled", c === true ? "true" : "false")}
             />
             Enabled
-          </label>
-          <label className="step-inline-field">
-            <span>Repeat</span>
-            <select value={fields.kind ?? "daily"} onChange={(e) => update("kind", e.target.value)}>
-              <option value="interval">Every N minutes</option>
-              <option value="daily">Every day</option>
-              <option value="weekdays">On chosen days</option>
-            </select>
-          </label>
+          </Label>
+          <div className="step-inline-field">
+            <Label className="text-[11px] text-muted-foreground">Repeat</Label>
+            <Select value={fields.kind ?? "daily"} onValueChange={(v) => update("kind", v)}>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="interval">Every N minutes</SelectItem>
+                <SelectItem value="daily">Every day</SelectItem>
+                <SelectItem value="weekdays">On chosen days</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           {fields.kind === "interval" ? (
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Minutes</span>
-              <input type="number" min={1} value={fields.minutes ?? "60"} onChange={(e) => update("minutes", e.target.value)} />
-            </label>
+              <Input type="number" min={1} className="h-7 text-xs" value={fields.minutes ?? "60"} onChange={(e) => update("minutes", e.target.value)} />
+            </Label>
           ) : (
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>At</span>
-              <input type="time" value={fields.time ?? "09:00"} onChange={(e) => update("time", e.target.value)} />
-            </label>
+              <Input type="time" className="h-7 text-xs" value={fields.time ?? "09:00"} onChange={(e) => update("time", e.target.value)} />
+            </Label>
           )}
         </div>
       )}
 
       {error && <p className="step-inline-error" role="status">{error}</p>}
 
-      <div className="step-inline-actions">
-        <button type="button" className="link-btn small" onClick={() => { onClose(); onOpenSettings(); }}>
+      <div className="step-inline-actions flex items-center gap-1.5">
+        <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => { onClose(); onOpenSettings(); }}>
           All settings
-        </button>
+        </Button>
         <span className="flex-gap" />
         {canRemove && (
-          <button type="button" className="secondary danger" onClick={removeCurrentItem}>
+          <Button type="button" variant="destructive" size="sm" onClick={removeCurrentItem}>
             Remove
-          </button>
+          </Button>
         )}
-        <button type="button" className="secondary" onClick={() => tryCommit(fields, true)}>
+        <Button type="button" variant="secondary" size="sm" onClick={() => tryCommit(fields, true)}>
           Done
-        </button>
+        </Button>
       </div>
     </div>
   );

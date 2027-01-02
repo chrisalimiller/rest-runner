@@ -207,12 +207,12 @@
   content: "";
   position: absolute;
   left: 0;
-  bottom: 0;
+  bottom: -1px;
   height: 2px;
   width: 1px;
   transform-origin: left;
   transform: translateX(var(--ul-x, 0px)) scaleX(var(--ul-scale, 0));
-  background: var(--tab-underline, var(--accent));
+  background: var(--accent);
   pointer-events: none;
 }
 
@@ -222,6 +222,10 @@
 
 .tabs.slide button.active {
   border-bottom-color: transparent;
+}
+
+.ul-ready [data-slot="tabs-trigger"]::after {
+  opacity: 0 !important;
 }
 
 .tab-swap {

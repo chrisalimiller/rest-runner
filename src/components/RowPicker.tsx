@@ -1,4 +1,11 @@
 import { memo, useDeferredValue, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import type { CsvData } from "../lib/csv";
 import { dropdownOptions, filterRows, hasFilters, isContiguous, NO_FILTERS, rangeIndices, selectionSpan, type LastRunFilter, type RowFilters, type RowStatus } from "../lib/rowSelection";
 
@@ -82,6 +89,7 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
     pick(rangeIndices(String(a), String(b), total));
   };
   const frac = (n: number) => (total > 1 ? (n - 1) / (total - 1) : 0);
+  void frac;
   const typed = (field: "lo" | "hi", text: string) => {
     setDraft({ field, text });
     const n = Math.round(Number(text));
@@ -101,21 +109,21 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
           <span className="muted">
             Last run: {passedCount} passed, {failedRows.length} failed, {notRun.length} not run
           </span>
-          <button className="secondary" disabled={disabled || notRun.length === 0} onClick={() => pick(notRun)}>
+          <Button type="button" variant="secondary" size="sm" disabled={disabled || notRun.length === 0} onClick={() => pick(notRun)}>
             Select rows not yet run
-          </button>
-          <button className="secondary" disabled={disabled || failedRows.length === 0} onClick={() => pick(failedRows)}>
+          </Button>
+          <Button type="button" variant="secondary" size="sm" disabled={disabled || failedRows.length === 0} onClick={() => pick(failedRows)}>
             Select failed rows
-          </button>
+          </Button>
         </div>
       )}
 
       <div className="row-picker-tools">
         <span className="muted">Select by row number</span>
-        <div className="rp-range">
-          <input
+        <div className="rp-range flex items-center gap-2">
+          <Input
             type="number"
-            className="rp-box"
+            className="rp-box h-7 w-16 text-center text-xs tabular-nums"
             min={1}
             max={total}
             aria-label="From row"
@@ -124,15 +132,22 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
             onChange={(e) => typed("lo", e.target.value)}
             onBlur={() => setDraft(null)}
           />
-          <div className={`rp-dual ${span ? "" : "off"}`}>
-            <div className="rp-track" />
-            <div className="rp-fill" style={{ left: `calc(8px + (100% - 16px) * ${frac(lo)})`, right: `calc(8px + (100% - 16px) * ${1 - frac(hi)})` }} />
-            <input type="range" min={1} max={total} value={lo} aria-label="First row" disabled={disabled} onChange={(e) => setSpan(Math.min(Number(e.target.value), hi), hi)} />
-            <input type="range" min={1} max={total} value={hi} aria-label="Last row" disabled={disabled} onChange={(e) => setSpan(lo, Math.max(Number(e.target.value), lo))} />
+          <div className={cn("rp-dual flex w-36 items-center px-1", !span && "off opacity-50")}>
+            <Slider
+              min={1}
+              max={Math.max(1, total)}
+              step={1}
+              value={[lo, hi]}
+              disabled={disabled || total <= 1}
+              aria-label="Row range"
+              onValueChange={([nextLo, nextHi]) => {
+                if (nextLo !== undefined && nextHi !== undefined) setSpan(nextLo, nextHi);
+              }}
+            />
           </div>
-          <input
+          <Input
             type="number"
-            className="rp-box"
+            className="rp-box h-7 w-16 text-center text-xs tabular-nums"
             min={1}
             max={total}
             aria-label="To row"
@@ -144,93 +159,121 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
         </div>
         <span className="row-picker-spacer" />
         {!contiguous && <span className="muted">Rows {lo} to {hi} contain gaps; moving the slider replaces the selection</span>}
-        <button className="secondary" disabled={disabled || selected.size === 0} onClick={() => onChange(new Set())}>
+        <Button type="button" variant="secondary" size="sm" disabled={disabled || selected.size === 0} onClick={() => onChange(new Set())}>
           Clear selection
-        </button>
+        </Button>
       </div>
 
-      <div className="row-picker-scroll" style={{ maxHeight: VIEWPORT_H }} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-        <table className="results row-picker-table" style={{ minWidth: 84 + csv.headers.length * 150 + (hasHistory ? 110 : 0) }}>
-          <thead>
-            <tr>
-              <th className="rp-check">
-                <input type="checkbox" aria-label="Select all visible rows" checked={allVisible} ref={(el) => { if (el) el.indeterminate = visibleSelected > 0 && !allVisible; }} disabled={disabled || visible.length === 0} onChange={toggleAll} />
-              </th>
-              <th className="rp-num">#</th>
+      <div className="row-picker-scroll overflow-auto rounded-md border border-border" style={{ maxHeight: VIEWPORT_H }} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+        <Table className="results row-picker-table" style={{ minWidth: 84 + csv.headers.length * 150 + (hasHistory ? 110 : 0) }}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="rp-check w-9">
+                <Checkbox
+                  aria-label="Select all visible rows"
+                  checked={allVisible ? true : visibleSelected > 0 ? "indeterminate" : false}
+                  disabled={disabled || visible.length === 0}
+                  onCheckedChange={toggleAll}
+                />
+              </TableHead>
+              <TableHead className="rp-num">#</TableHead>
               {csv.headers.map((h) => (
-                <th key={h}>{h}</th>
+                <TableHead key={h}>{h}</TableHead>
               ))}
-              {hasHistory && <th className="rp-last">last run</th>}
-            </tr>
-            <tr className="rp-filters">
-              <th className="rp-check" />
-              <th className="rp-num" />
+              {hasHistory && <TableHead className="rp-last">last run</TableHead>}
+            </TableRow>
+            <TableRow className="rp-filters hover:bg-transparent">
+              <TableHead className="rp-check" />
+              <TableHead className="rp-num" />
               {csv.headers.map((h) => {
                 const opts = dropdowns.get(h);
                 return (
-                  <th key={h}>
+                  <TableHead key={h}>
                     {opts ? (
-                      <select aria-label={`Filter ${h}`} value={filters.columns[h] ?? ""} onChange={(e) => setColumn(h, e.target.value)}>
-                        <option value="">All</option>
-                        {opts.map((o) => (
-                          <option key={o} value={o}>
-                            {o === "" ? "(empty)" : o}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        value={filters.columns[h] ? filters.columns[h] : "__all__"}
+                        onValueChange={(v) => setColumn(h, v === "__all__" || v === "__empty__" ? "" : v)}
+                      >
+                        <SelectTrigger aria-label={`Filter ${h}`} size="sm" className="h-6 w-full px-1.5 text-xs">
+                          <SelectValue placeholder="All" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__all__">All</SelectItem>
+                          {opts.map((o) => (
+                            <SelectItem key={o === "" ? "__empty__" : o} value={o === "" ? "__empty__" : o}>
+                              {o === "" ? "(empty)" : o}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     ) : (
-                      <input type="text" aria-label={`Filter ${h}`} placeholder="Contains…" value={filters.columns[h] ?? ""} onChange={(e) => setColumn(h, e.target.value)} />
+                      <Input
+                        type="text"
+                        aria-label={`Filter ${h}`}
+                        placeholder="Contains…"
+                        value={filters.columns[h] ?? ""}
+                        onChange={(e) => setColumn(h, e.target.value)}
+                        className="h-6 text-xs"
+                      />
                     )}
-                  </th>
+                  </TableHead>
                 );
               })}
               {hasHistory && (
-                <th className="rp-last">
-                  <select aria-label="Filter last run" value={filters.last} onChange={(e) => setFilters((f) => ({ ...f, last: e.target.value as LastRunFilter }))}>
-                    <option value="">All</option>
-                    <option value="passed">Passed</option>
-                    <option value="failed">Failed</option>
-                    <option value="none">Not run</option>
-                  </select>
-                </th>
+                <TableHead className="rp-last">
+                  <Select
+                    value={filters.last === "" ? "__all__" : filters.last}
+                    onValueChange={(v) => setFilters((f) => ({ ...f, last: (v === "__all__" ? "" : v) as LastRunFilter }))}
+                  >
+                    <SelectTrigger aria-label="Filter last run" size="sm" className="h-6 w-full px-1.5 text-xs">
+                      <SelectValue placeholder="All" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">All</SelectItem>
+                      <SelectItem value="passed">Passed</SelectItem>
+                      <SelectItem value="failed">Failed</SelectItem>
+                      <SelectItem value="none">Not run</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </TableHead>
               )}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {first > 0 && (
-              <tr aria-hidden="true" className="rp-spacer" style={{ height: first * ROW_H }}>
-                <td colSpan={columnCount} />
-              </tr>
+              <TableRow aria-hidden="true" className="rp-spacer hover:bg-transparent" style={{ height: first * ROW_H }}>
+                <TableCell colSpan={columnCount} className="p-0" />
+              </TableRow>
             )}
             {visible.slice(first, last).map((i) => {
               const status = statuses.get(i) ?? "none";
               const on = selected.has(i);
               return (
-                <tr key={i} className={on ? "rp-on" : ""} onClick={() => !disabled && toggle(i)}>
-                  <td className="rp-check" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" aria-label={`Select row ${i + 1}`} checked={on} disabled={disabled} onChange={() => toggle(i)} />
-                  </td>
-                  <td className="rp-num">{i + 1}</td>
+                <TableRow key={i} className={cn(on && "rp-on")} data-state={on ? "selected" : undefined} onClick={() => !disabled && toggle(i)}>
+                  <TableCell className="rp-check" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox aria-label={`Select row ${i + 1}`} checked={on} disabled={disabled} onCheckedChange={() => toggle(i)} />
+                  </TableCell>
+                  <TableCell className="rp-num tabular-nums">{i + 1}</TableCell>
                   {csv.headers.map((h) => (
-                    <td key={h}>{csv.rows[i][h]}</td>
+                    <TableCell key={h} className="font-mono text-xs">{csv.rows[i][h]}</TableCell>
                   ))}
-                  {hasHistory && <td className={`rp-last status-${status}`}>{STATUS_TEXT[status]}</td>}
-                </tr>
+                  {hasHistory && <TableCell className={`rp-last status-${status}`}>{STATUS_TEXT[status]}</TableCell>}
+                </TableRow>
               );
             })}
             {last < visible.length && (
-              <tr aria-hidden="true" className="rp-spacer" style={{ height: (visible.length - last) * ROW_H }}>
-                <td colSpan={columnCount} />
-              </tr>
+              <TableRow aria-hidden="true" className="rp-spacer hover:bg-transparent" style={{ height: (visible.length - last) * ROW_H }}>
+                <TableCell colSpan={columnCount} className="p-0" />
+              </TableRow>
             )}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         {visible.length === 0 && (
           <p className="muted small rp-empty">
             No rows match these filters.{" "}
-            <button className="link-btn" onClick={() => setFilters(NO_FILTERS)}>
+            <Button type="button" variant="link" size="xs" className="link-btn" onClick={() => setFilters(NO_FILTERS)}>
               Clear filters
-            </button>
+            </Button>
           </p>
         )}
       </div>
@@ -244,9 +287,9 @@ export const RowPicker = memo(function RowPicker({ csv, selected, onChange, stat
         </span>
         {hiddenSelected > 0 && <span className="warning">{hiddenSelected} selected {hiddenSelected === 1 ? "row is" : "rows are"} hidden by filters and will still run</span>}
         {hasFilters(filters) && (
-          <button className="link-btn" onClick={() => setFilters(NO_FILTERS)}>
+          <Button type="button" variant="link" size="xs" className="link-btn" onClick={() => setFilters(NO_FILTERS)}>
             Clear filters
-          </button>
+          </Button>
         )}
       </div>
     </div>

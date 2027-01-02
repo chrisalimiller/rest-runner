@@ -20,7 +20,11 @@ import {
   type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { LayoutGrid } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { addStepAfter, addStepFromPalette, newEdge, newNode, NODE_TYPE_LABELS, nodeLabel, outputIsFree, STEP_GROUPS } from "../../lib/flows/flows";
 import { tidyFlow } from "../../lib/flows/layout";
 import { addedNodePosition } from "../../lib/flows/nodePlacement";
@@ -476,30 +480,42 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
 
   return (
     <div className="flow-canvas-wrap">
-      <div className="flow-palette" role="toolbar" aria-label="Add a step" aria-orientation="vertical" hidden={readOnly}>
+      <div className="flow-palette border-r border-border bg-card/80" role="toolbar" aria-label="Add a step" aria-orientation="vertical" hidden={readOnly}>
         {STEP_GROUPS.map((g) => (
           <div key={g.label} className="palette-group" role="group" aria-label={g.label}>
-            <div className="palette-group-title">{g.label}</div>
+            <div className="palette-group-title text-xs font-medium text-muted-foreground">{g.label}</div>
             {g.types.map((type) => (
-              <button
-                key={type}
-                className={`palette-item type-${type}`}
-                title={`${HINTS[type]}. Click to add next to the selected step, or drag onto the Map.`}
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  e.preventDefault();
-                  setGhost({ type, x: e.clientX, y: e.clientY, moved: false });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    addFromPalette(type);
-                  }
-                }}
-              >
-                <span className="palette-swatch" aria-hidden />
-                {NODE_TYPE_LABELS[type]}
-              </button>
+              <Tooltip key={type}>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                      "palette-item flex h-auto w-full cursor-pointer items-center justify-start gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-[12px] font-normal text-foreground transition-colors hover:border-border/80 hover:bg-accent",
+                      `type-${type}`,
+                    )}
+                    title={`${HINTS[type]}. Click to add next to the selected step, or drag onto the Map.`}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.preventDefault();
+                      setGhost({ type, x: e.clientX, y: e.clientY, moved: false });
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        addFromPalette(type);
+                      }
+                    }}
+                  >
+                    <span className="palette-swatch" aria-hidden />
+                    {NODE_TYPE_LABELS[type]}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="right" className="text-[11px]">
+                  {HINTS[type]}
+                </TooltipContent>
+              </Tooltip>
             ))}
           </div>
         ))}
@@ -562,9 +578,10 @@ function Canvas({ flow, items, problems, runState, animatedEdges, onChange, onSe
               />
               {!readOnly && flow.nodes.length > 1 && (
                 <Panel position="top-right">
-                  <button className="secondary tidy-btn" onClick={tidy} title="Arrange the steps left to right. You can undo it.">
+                  <Button variant="secondary" size="sm" className="tidy-btn gap-1.5" onClick={tidy} title="Arrange the steps left to right. You can undo it.">
+                    <LayoutGrid className="size-3.5" />
                     Tidy layout
-                  </button>
+                  </Button>
                 </Panel>
               )}
               {size.width >= MINIMAP_MIN_WIDTH && <MiniMap pannable zoomable className="flow-minimap" style={{ width: 150, height: 96 }} nodeBorderRadius={4} />}

@@ -1,4 +1,8 @@
 import { useRef } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { FlowItems } from "../../../lib/flows/items";
 import { describeStep, type OutlineLine } from "../../../lib/flows/steps";
 import type { Flow, FlowOutput } from "../../../lib/flows/types";
@@ -51,10 +55,14 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
     if (line.kind === "reference") {
       return (
         <li key={`ref-${line.nodeId}-${index}`} style={indent} className="steps-outline-row">
-          {line.via && VIA_WORDS[line.via] && <span className="steps-outline-via">{VIA_WORDS[line.via]}</span>}
-          <button type="button" className="steps-outline-ref" onClick={() => jumpTo(line.nodeId)}>
+          {line.via && VIA_WORDS[line.via] && (
+            <Badge variant="outline" className="steps-outline-via px-1.5 py-0 text-[10px]">
+              {VIA_WORDS[line.via]}
+            </Badge>
+          )}
+          <Button type="button" variant="link" size="xs" className="steps-outline-ref h-auto p-0" onClick={() => jumpTo(line.nodeId)}>
             {line.text}
-          </button>
+          </Button>
         </li>
       );
     }
@@ -75,7 +83,7 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
           tabIndex={0}
           aria-pressed={isSelected}
           aria-label={`Step ${line.number}: ${line.via && VIA_WORDS[line.via] ? `${VIA_WORDS[line.via]}, ` : ""}${text}${name ? `, named ${name}` : ""}`}
-          className={`steps-outline-row ${isSelected ? "selected" : ""}`}
+          className={cn("steps-outline-row rounded-md transition-colors hover:bg-accent/50", isSelected && "selected bg-primary/10")}
           onClick={() => onSelect(line.nodeId)}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -85,7 +93,11 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
           }}
         >
           <span className="step-rail-badge" aria-hidden>{line.number}</span>
-          {line.via && VIA_WORDS[line.via] && <span className="steps-outline-via">{VIA_WORDS[line.via]}</span>}
+          {line.via && VIA_WORDS[line.via] && (
+            <Badge variant="outline" className="steps-outline-via px-1.5 py-0 text-[10px]">
+              {VIA_WORDS[line.via]}
+            </Badge>
+          )}
           <span className="step-sentence">{text}</span>
           {name && <span className="step-name">{name}</span>}
         </div>
@@ -96,15 +108,17 @@ export function StepsOutline({ flow, items, why, outline, selectedId, onSelect, 
   return (
     <section className="steps-view" aria-label="Flow steps outline (read-only)">
       <div className="steps-container">
-        <div className="steps-outline-banner" role="status">
-          <div className="steps-outline-reason">
-            <strong>Read-only outline</strong>
-            <span>{why} Edit this flow on the Map.</span>
+        <Alert className="steps-outline-banner flex items-center justify-between gap-3 border-border bg-card" role="status">
+          <div className="steps-outline-reason flex flex-col gap-0.5">
+            <AlertTitle className="col-start-1 text-xs font-semibold text-foreground">Read-only outline</AlertTitle>
+            <AlertDescription className="col-start-1 text-xs text-muted-foreground">
+              {why} Edit this flow on the Map.
+            </AlertDescription>
           </div>
-          <button type="button" className="secondary" onClick={onSwitchToMap}>
+          <Button type="button" variant="secondary" size="sm" onClick={onSwitchToMap}>
             Switch to Map
-          </button>
-        </div>
+          </Button>
+        </Alert>
 
         <ol className="steps-list" aria-label="Connected steps">
           {connected.map(renderLine)}

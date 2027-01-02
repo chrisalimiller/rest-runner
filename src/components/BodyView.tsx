@@ -23,12 +23,14 @@ export function BodyView({ body, pretty = true, lineNumbers = false, beautify = 
   const p = prettyBody(body);
   if (pretty && p.isJson) {
     return (
-      <div className="code-view-frame">
+      <div className="code-view-frame overflow-hidden rounded-md border border-border bg-card">
         <CodeEditor value={p.text} json readOnly lineNumbers={lineNumbers} ariaLabel="Body" />
       </div>
     );
   }
-  return <pre className="code-view">
+  return (
+    <pre className="code-view rounded-md border border-border bg-card p-3">
       <RainbowText text={beautify && p.isJson ? p.text : body} />
-    </pre>;
+    </pre>
+  );
 }

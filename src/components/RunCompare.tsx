@@ -1,4 +1,22 @@
+import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { formatDateTime, statusClass } from "../lib/format";
 import type { Run, RunSummary } from "../lib/run";
 import {
@@ -23,7 +41,6 @@ import { getRun, listRuns } from "../lib/runStore";
 import { currentMasker } from "../lib/secrets";
 import { CallDetail } from "./CallDetail";
 import "./runCompare.css";
-import { ArrowLeftIcon } from "./shell/Icons";
 
 const COMPARE_ROW_H = 32;
 const COMPARE_OVERSCAN = 12;
@@ -38,11 +55,35 @@ function choiceLabel(r: StoredRun): string {
   return `${formatDateTime(summary.startedAt)}${env} · ${summary.counts.passed} passed, ${summary.counts.failed} failed`;
 }
 
+function formatCompareBody(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
 function statusCell(label: string) {
   if (!label) return <span className="muted">none</span>;
   const n = Number(label);
   const cls = Number.isFinite(n) && n > 0 ? statusClass(n) : /error|not sent|failed|stopped/i.test(label) ? "bad" : "";
-  return <span className={`status ${cls}`}>{label}</span>;
+  const badgeTone =
+    cls === "ok"
+      ? "border-emerald-500/25 bg-emerald-500/12 text-emerald-400"
+      : cls === "warn"
+        ? "border-amber-500/25 bg-amber-500/12 text-amber-400"
+        : cls === "bad"
+          ? "border-red-500/25 bg-red-500/12 text-red-400"
+          : "border-[#30363d] bg-[#21262d] text-[#e6edf3]";
+  return (
+    <Badge variant="outline" className={cn("rounded-sm border px-1.5 py-0 font-mono text-[11px] tabular-nums status", cls, badgeTone)}>
+      {label}
+    </Badge>
+  );
 }
 
 function DeltaValue({ d, unit = "", lowerIsBetter }: { d: Delta; unit?: string; lowerIsBetter?: boolean }) {
@@ -83,26 +124,26 @@ function BodyDiff({
   }
   if (d.changes.length === 0) return <p className="small muted">The JSON bodies have the same fields and values.</p>;
   return (
-    <div className="body-diff">
-      <table className="kv readonly" aria-label="Changed JSON fields">
-        <thead>
-          <tr>
-            <th scope="col">Field</th>
-            <th scope="col">Before</th>
-            <th scope="col">After</th>
-          </tr>
-        </thead>
-        <tbody>
+    <div className="body-diff rounded-md border border-border bg-card">
+      <Table className="kv readonly" aria-label="Changed JSON fields">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead scope="col">Field</TableHead>
+            <TableHead scope="col">Before</TableHead>
+            <TableHead scope="col">After</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {d.changes.map((x) => (
-            <tr key={x.path}>
-              <td className="mono">{x.path}</td>
-              <td className={`mono ${x.kind === "added" ? "muted" : ""}`}>{x.kind === "added" ? "absent" : x.before}</td>
-              <td className={`mono ${x.kind === "removed" ? "muted" : ""}`}>{x.kind === "removed" ? "absent" : x.after}</td>
-            </tr>
+            <TableRow key={x.path}>
+              <TableCell className="mono">{x.path}</TableCell>
+              <TableCell className={cn("mono", x.kind === "added" && "italic text-muted-foreground")}>{x.kind === "added" ? "absent" : x.before}</TableCell>
+              <TableCell className={cn("mono", x.kind === "removed" && "italic text-muted-foreground")}>{x.kind === "removed" ? "absent" : x.after}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-      {d.capped && <p className="small muted">Showing the first {d.changes.length} changed fields.</p>}
+        </TableBody>
+      </Table>
+      {d.capped && <p className="small muted px-3 py-1.5">Showing the first {d.changes.length} changed fields.</p>}
     </div>
   );
 }
@@ -225,9 +266,9 @@ function CompareShell<T extends CompareRow>({
     <section className={sectionClass} aria-label="Compare runs">
       <div className="explorer-head">
         <div>
-          <button ref={backRef} type="button" className="link-btn" onClick={onClose}>
-            <ArrowLeftIcon label="←" /> {backLabel}
-          </button>
+          <Button ref={backRef} variant="ghost" size="sm" className="-ml-2 mb-1 h-7 text-muted-foreground hover:text-foreground" onClick={onClose}>
+            <ArrowLeft className="size-3.5" /> {backLabel}
+          </Button>
           <h2>Compare runs</h2>
           <p className="muted small">{titleSub}</p>
         </div>
@@ -239,101 +280,139 @@ function CompareShell<T extends CompareRow>({
       {comparison && (
         <>
           {comparison.warnings.length > 0 && (
-            <ul className="compare-warnings small" aria-label="Things to know about this comparison">
-              {comparison.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
+            <Alert variant="warning" className="py-2">
+              <AlertDescription>
+                <ul className="compare-warnings small m-0 border-0 bg-transparent p-0" aria-label="Things to know about this comparison">
+                  {comparison.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
           )}
 
-          <div className="stat-cards compare-stats" role="group" aria-label="Summary of differences">
-            <div className="stat">
-              <DeltaValue d={comparison.summary.passed} lowerIsBetter={false} />
-              <span>passed</span>
+          <div className="compare-metric-strip" role="group" aria-label="Summary of differences">
+            <div className="compare-metric">
+              <span className="compare-metric-label">Passed</span>
+              <div className="compare-metric-value">
+                <DeltaValue d={comparison.summary.passed} lowerIsBetter={false} />
+              </div>
             </div>
-            <div className="stat">
-              <DeltaValue d={comparison.summary.failed} lowerIsBetter />
-              <span>failed</span>
+            <div className="compare-metric">
+              <span className="compare-metric-label">Failed</span>
+              <div className="compare-metric-value">
+                <DeltaValue d={comparison.summary.failed} lowerIsBetter />
+              </div>
             </div>
-            <div className="stat">
-              <DeltaValue d={comparison.summary.avgMs} unit=" ms" lowerIsBetter />
-              <span>average</span>
+            <div className="compare-metric">
+              <span className="compare-metric-label">Average</span>
+              <div className="compare-metric-value">
+                <DeltaValue d={comparison.summary.avgMs} unit=" ms" lowerIsBetter />
+              </div>
             </div>
-            <div className="stat">
-              <DeltaValue d={comparison.summary.p50Ms} unit=" ms" lowerIsBetter />
-              <span>median</span>
+            <div className="compare-metric">
+              <span className="compare-metric-label">Median</span>
+              <div className="compare-metric-value">
+                <DeltaValue d={comparison.summary.p50Ms} unit=" ms" lowerIsBetter />
+              </div>
             </div>
-            <div className="stat">
-              <DeltaValue d={comparison.summary.p95Ms} unit=" ms" lowerIsBetter />
-              <span>95th percentile</span>
+            <div className="compare-metric">
+              <span className="compare-metric-label">95th percentile</span>
+              <div className="compare-metric-value">
+                <DeltaValue d={comparison.summary.p95Ms} unit=" ms" lowerIsBetter />
+              </div>
             </div>
           </div>
 
           {comparison.changes.length === 0 ? (
-            <p className="compare-empty" role="status">
+            <p className="compare-empty rounded-lg border border-border bg-card" role="status">
               <strong>No differences.</strong> All {comparison.compared} matched{" "}
               {comparison.compared === 1 ? `${itemNoun.singular} has` : `${itemNoun.plural} have`} the same status class and similar timing.
             </p>
           ) : (
             <div className="explorer-body compare-body">
               <div className="results-list">
-                <div className="results-toolbar" role="radiogroup" aria-label="Filter changes">
-                  {(
-                    [
-                      ["all", `All changes (${comparison.changes.length})`],
-                      ["regressions", `Regressions (${comparison.counts.regressions})`],
-                      ["fixes", `Fixes (${comparison.counts.fixes})`],
-                      ["slower", `Slower (${comparison.counts.slower})`],
-                    ] as const
-                  ).map(([f, label]) => (
-                    <label key={f} className="radio">
-                      <input type="radio" name={filterName} checked={filter === f} onChange={() => onFilterChange(f)} />
-                      {label}
-                    </label>
-                  ))}
+                <div className="results-toolbar">
+                  <Tabs
+                    variant="segmented"
+                    size="md"
+                    value={filter}
+                    onValueChange={(v) => onFilterChange(v as CompareFilter)}
+                    className="gap-0"
+                  >
+                    <TabsList
+                      className="compare-filter-group flex-wrap"
+                      aria-label="Filter changes"
+                      data-filter-name={filterName}
+                    >
+                      {(
+                        [
+                          ["all", `All changes (${comparison.changes.length})`],
+                          ["regressions", `Regressions (${comparison.counts.regressions})`],
+                          ["fixes", `Fixes (${comparison.counts.fixes})`],
+                          ["slower", `Slower (${comparison.counts.slower})`],
+                        ] as const
+                      ).map(([f, label]) => (
+                        <TabsTrigger key={f} value={f}>
+                          {label}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
                 </div>
                 <div
                   ref={scrollRef}
-                  className="results-scroll"
+                  className="results-scroll overflow-x-auto rounded-md border border-border"
                   tabIndex={0}
                   onScroll={handleScroll}
                   onKeyDown={onTableKeyDown}
                   aria-label={`Changed ${itemNoun.plural}. Use the up and down arrow keys to move between ${itemNoun.plural}.`}
                 >
-                  <table className="results compare-table" aria-rowcount={shown.length + 1}>
+                  <Table className="results compare-table" aria-rowcount={shown.length + 1}>
                     <caption className="sr-only">
                       {itemNoun.plural[0].toUpperCase() + itemNoun.plural.slice(1)} that changed between the two runs
                     </caption>
-                    <thead>
-                      <tr aria-rowindex={1}>
-                        <th scope="col">{itemNoun.column}</th>
-                        <th scope="col">Before</th>
-                        <th scope="col">After</th>
-                        <th scope="col">Time</th>
-                        <th scope="col">Change</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                    <TableHeader>
+                      <TableRow aria-rowindex={1} className="hover:bg-transparent">
+                        <TableHead scope="col">{itemNoun.column}</TableHead>
+                        <TableHead scope="col">Before</TableHead>
+                        <TableHead scope="col">After</TableHead>
+                        <TableHead scope="col">Time</TableHead>
+                        <TableHead scope="col">Change</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {topPad > 0 && (
-                        <tr className="compare-spacer" aria-hidden="true">
-                          <td colSpan={5} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
-                        </tr>
+                        <TableRow className="compare-spacer hover:bg-transparent" aria-hidden="true">
+                          <TableCell colSpan={5} style={{ height: `${topPad}px`, padding: 0, border: 0 }} />
+                        </TableRow>
                       )}
                       {shown.slice(start, end).map((c, i) => (
-                        <tr
+                        <TableRow
                           key={c.key}
                           aria-rowindex={start + i + 2}
-                          className={selectedKey === c.key ? "selected" : ""}
+                          data-state={selectedKey === c.key ? "selected" : undefined}
+                          className={cn("cursor-pointer", selectedKey === c.key && "selected")}
                           aria-selected={selectedKey === c.key}
                           style={{ height: `${COMPARE_ROW_H}px` }}
                           onClick={() => onSelectKey(c.key)}
                         >
-                          <td>{currentMasker()(c.label)}</td>
-                          <td>{statusCell(c.baseStatus)}</td>
-                          <td>{statusCell(c.currentStatus)}</td>
-                          <td className="mono">{c.baseMs === null || c.currentMs === null ? "" : `${c.baseMs} → ${c.currentMs} ms`}</td>
-                          <td>
-                            <span className={`pill ${c.regression ? "bad" : c.fix ? "ok" : ""}`}>
+                          <TableCell className="tabular-nums">{currentMasker()(c.label)}</TableCell>
+                          <TableCell>{statusCell(c.baseStatus)}</TableCell>
+                          <TableCell>{statusCell(c.currentStatus)}</TableCell>
+                          <TableCell className="mono text-xs tabular-nums text-muted-foreground">{c.baseMs === null || c.currentMs === null ? "" : `${c.baseMs} → ${c.currentMs} ms`}</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "pill rounded-sm border px-1.5 py-0 text-[11px] font-medium",
+                                c.regression
+                                  ? "bad border-red-500/25 bg-red-500/12 text-red-400"
+                                  : c.fix
+                                    ? "ok border-emerald-500/25 bg-emerald-500/12 text-emerald-400"
+                                    : "border-[#30363d] bg-[#21262d] text-[#e6edf3]",
+                              )}
+                            >
                               {c.onlyIn === "base"
                                 ? "Not in this run"
                                 : c.onlyIn === "current"
@@ -347,18 +426,22 @@ function CompareShell<T extends CompareRow>({
                                         : c.faster
                                           ? "Faster"
                                           : itemNoun.changedLabel}
-                            </span>
-                            {c.slower && (c.regression || c.fix) && <span className="pill">Slower</span>}
-                          </td>
-                        </tr>
+                            </Badge>
+                            {c.slower && (c.regression || c.fix) && (
+                              <Badge variant="outline" className="pill ml-1">
+                                Slower
+                              </Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
                       ))}
                       {bottomPad > 0 && (
-                        <tr className="compare-spacer" aria-hidden="true">
-                          <td colSpan={5} style={{ height: `${bottomPad}px`, padding: 0, border: 0 }} />
-                        </tr>
+                        <TableRow className="compare-spacer hover:bg-transparent" aria-hidden="true">
+                          <TableCell colSpan={5} style={{ height: `${bottomPad}px`, padding: 0, border: 0 }} />
+                        </TableRow>
                       )}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                   {shown.length === 0 && <p className="muted small pad">No {itemNoun.plural} match this filter.</p>}
                 </div>
                 <p className="small muted">
@@ -366,7 +449,7 @@ function CompareShell<T extends CompareRow>({
                   {itemNoun.extraNote ? ` ${itemNoun.extraNote}` : ""}
                 </p>
               </div>
-              <div className="result-detail compare-detail">{renderDetail(selected)}</div>
+              <div className="result-detail compare-detail pb-6">{renderDetail(selected)}</div>
             </div>
           )}
         </>
@@ -454,28 +537,36 @@ export function RunCompare({ run, onClose }: { run: Run; onClose: () => void }) 
           </p>
         ) : (
           <div className="compare-pick">
-            <label htmlFor="compare-base">Compare this run with</label>
-            <select id="compare-base" value={baseId} onChange={(e) => setBaseId(e.target.value)}>
-              {sameChoices.length > 0 && (
-                <optgroup label="Same request">
-                  {sameChoices.map((c) => (
-                    <option key={c.run.id} value={c.run.id}>
-                      {runLabel(c.run)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {csvChoices.length > 0 && (
-                <optgroup label="Different request, same CSV file">
-                  {csvChoices.map((c) => (
-                    <option key={c.run.id} value={c.run.id}>
-                      {c.run.requestName} · {runLabel(c.run)}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <span className="muted small">Baseline is the chosen run. Regressions are rows that got worse in this run.</span>
+            <Label htmlFor="compare-base" className="text-xs font-medium text-foreground">Compare this run with</Label>
+            <Select value={baseId} onValueChange={setBaseId}>
+              <SelectTrigger id="compare-base" size="sm" className="w-auto min-w-[260px] max-w-[460px]">
+                <SelectValue placeholder="Choose a baseline run" />
+              </SelectTrigger>
+              <SelectContent>
+                {sameChoices.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Same request</SelectLabel>
+                    {sameChoices.map((c) => (
+                      <SelectItem key={c.run.id} value={c.run.id}>
+                        {runLabel(c.run)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {sameChoices.length > 0 && csvChoices.length > 0 && <SelectSeparator />}
+                {csvChoices.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>Different request, same CSV file</SelectLabel>
+                    {csvChoices.map((c) => (
+                      <SelectItem key={c.run.id} value={c.run.id}>
+                        {c.run.requestName} · {runLabel(c.run)}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+              </SelectContent>
+            </Select>
+            <span className="compare-pick-note muted small">Baseline is the chosen run. Regressions are rows that got worse in this run.</span>
           </div>
         )
       }
@@ -598,15 +689,20 @@ export function RunCompareView({ current, onClose }: { current: SavedRun; onClos
           </p>
         ) : (
           <div className="compare-pick">
-            <label htmlFor="runs-compare-base">Compare this run with</label>
-            <select id="runs-compare-base" value={baseId} onChange={(e) => setBaseId(e.target.value)}>
-              {choices.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {choiceLabel(r)}
-                </option>
-              ))}
-            </select>
-            <span className="muted small">Baseline is the chosen run. Regressions got worse in this run.</span>
+            <Label htmlFor="runs-compare-base" className="text-xs font-medium text-foreground">Compare this run with</Label>
+            <Select value={baseId} onValueChange={setBaseId}>
+              <SelectTrigger id="runs-compare-base" size="sm" className="w-auto min-w-[260px] max-w-[460px]">
+                <SelectValue placeholder="Choose a baseline run" />
+              </SelectTrigger>
+              <SelectContent>
+                {choices.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {choiceLabel(r)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="compare-pick-note muted small">Baseline is the chosen run. Regressions got worse in this run.</span>
           </div>
         )
       }
@@ -634,14 +730,14 @@ export function RunCompareView({ current, onClose }: { current: SavedRun; onClos
               truncated={Boolean(change.base?.truncated || change.current?.truncated)}
               fallbackNote="Compare the bodies below."
             />
-            <div className="runs-compare-bodies">
+            <div className="runs-compare-bodies pb-6">
               <div className="runs-compare-body-box">
                 <h4>Baseline ({change.baseStatus || "none"})</h4>
-                <pre>{change.base?.body ? mask(change.base.body).slice(0, 4000) : "(no response body)"}</pre>
+                <pre>{change.base?.body ? formatCompareBody(mask(change.base.body)).slice(0, 6000) : "(no response body)"}</pre>
               </div>
               <div className="runs-compare-body-box">
                 <h4>This run ({change.currentStatus || "none"})</h4>
-                <pre>{change.current?.body ? mask(change.current.body).slice(0, 4000) : "(no response body)"}</pre>
+                <pre>{change.current?.body ? formatCompareBody(mask(change.current.body)).slice(0, 6000) : "(no response body)"}</pre>
               </div>
             </div>
           </>

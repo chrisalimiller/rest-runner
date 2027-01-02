@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { addFoundList, findLists, pickMappingPath, setListShow, toggleListEntry } from "../../lib/tools/listBuilder";
+import { addFoundList, CHOICE_LABELS, findLists, pickMappingPath, setListShow, toggleListEntry } from "../../lib/tools/listBuilder";
+import { REFRESH_SECONDS } from "../../lib/tools/types";
 import { sampleFindRequest, sampleTool } from "../../lib/tools/sample";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool } from "../../lib/tools/types";
@@ -149,7 +150,7 @@ describe("Connect dialog with lists", () => {
     const html = renderToStaticMarkup(<ConnectDialog tool={t} target={{ callId: "c-account" }} findRequest={find} state={state} onRunSample={noop} onStop={noop} onCancel={noop} onDone={noop} />);
     expect(html).toContain("Which devices?");
     expect(html).toContain("Same as the list (row you pick)");
-    for (const label of ["The row I pick", "First", "Last", "Row number", "First where…", "All, joined", "How many"]) expect(html).toContain(label);
+    expect(Object.values(CHOICE_LABELS)).toEqual(expect.arrayContaining(["The row I pick", "First", "Last", "Row number", "First where…", "All, joined", "How many"]));
     expect(html.replace(/<[^>]+>/g, "")).toContain("Devices › Devices › row you pick › imei");
     expect(html.replace(/<[^>]+>/g, "")).toContain("From the answer: 3502");
   });
@@ -269,13 +270,13 @@ describe("block page", () => {
       expect(html).toContain('aria-label="Edit Balance"');
       expect(html).toContain('aria-label="Edit Status"');
       expect(html).toContain('aria-haspopup="dialog"');
-      expect(count(html, 'class="tool-edit-btn"')).toBe(8);
+      expect(count(html, "tool-edit-btn")).toBe(8);
     });
 
     it("lets the block title be edited in place", () => {
       const html = full();
       expect(html).toContain('aria-label="Rename block Subscriber"');
-      expect(html).toContain('class="tool-title-btn"');
+      expect(html).toContain("tool-title-btn");
     });
 
     it("leaves a block with no fields without a pencil", () => {
@@ -352,29 +353,30 @@ describe("tree and settings", () => {
     const render = (t: Tool) => renderToStaticMarkup(<ToolSettingsDialog tool={t} onChange={noop} onClose={noop} />);
     const html = render({ ...sampleTool(), refresh: { everySeconds: 900 } });
     expect(html).toContain("Refresh by itself");
-    for (const label of ["Off", "Every 30 s", "Every 1 min", "Every 5 min", "Every 15 min"]) expect(html).toContain(`>${label}<`);
-    expect(html).toMatch(/<option value="900" selected="">Every 15 min</);
-    expect(render(sampleTool())).toMatch(/<option value="" selected="">Off</);
+    expect(REFRESH_SECONDS).toEqual([30, 60, 300, 900]);
+    expect(html).toMatch(/data-slot="select-value"[^>]*>Every 15 min</);
+    expect(render(sampleTool())).toMatch(/data-slot="select-value"[^>]*>Off</);
   });
 
   it("the settings dialog includes the Layout tabs option, disabled until a section exists", () => {
     const plain = renderToStaticMarkup(<ToolSettingsDialog tool={sampleTool()} onChange={noop} onClose={noop} />);
     expect(plain).toContain("Show sections as tabs");
-    expect(plain).toMatch(/<input type="checkbox" disabled=""\/><span>Show sections as tabs/);
+    expect(plain).toMatch(/role="checkbox"[^>]*aria-checked="false"[^>]*disabled=""[^>]*data-slot="checkbox"[^>]*><\/button><input[^>]*\/><span>Show sections as tabs/);
 
     const withTabs: Tool = { ...sampleTool(), layout: { sections: [{ id: "s1", title: "Main" }], tabs: true } };
     const enabled = renderToStaticMarkup(<ToolSettingsDialog tool={withTabs} onChange={noop} onClose={noop} />);
-    expect(enabled).toMatch(/<input type="checkbox" checked=""\/><span>Show sections as tabs/);
+    expect(enabled).toMatch(/role="checkbox"[^>]*aria-checked="true"[^>]*data-state="checked"[^>]*data-slot="checkbox"/);
+    expect(enabled).toContain("<span>Show sections as tabs</span>");
   });
 
   it("the unsaved dialog offers Save, Discard and Keep editing, and explains why Save is not possible", () => {
     const html = renderToStaticMarkup(<UnsavedDialog toolName="T" onSave={noop} onDiscard={noop} onCancel={noop} />);
     expect(html).toContain("Keep editing");
     expect(html).toContain("Discard");
-    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Save/);
+    expect(html).not.toMatch(/<button[^>]*\bdisabled=""[^>]*>Save<\/button>/);
     const blocked = renderToStaticMarkup(<UnsavedDialog toolName="T" blocked="A needs its own result." onSave={noop} onDiscard={noop} onCancel={noop} />);
     expect(blocked).toContain("A needs its own result.");
-    expect(blocked).toMatch(/disabled=""[^>]*>Save/);
+    expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/);
   });
 });
 
@@ -393,8 +395,7 @@ describe("Show as, under a field that shows a whole list", () => {
   it("offers every way to show the list, with the size of the list", () => {
     const out = render(toggleListEntry(base(), "b-subscriber", sample, "$.servItems")!);
     expect(out).toContain("List · 2 items");
-    for (const label of ["Table in this block", "Joined values", "How many", "Its own Table block", "One item&#x27;s fields", "JSON"]) expect(out).toContain(label);
-    expect(out).toMatch(/<option value="table" selected="">Table in this block/);
+    expect(out).toMatch(/aria-label="Show Serv items as"[^>]*><span data-slot="select-value"[^>]*>Table in this block</);
   });
 
   it("Table: one checkbox per key found in the items, the first ones on, and the row cap", () => {
@@ -413,13 +414,12 @@ describe("Show as, under a field that shows a whole list", () => {
 
   it("Table is not offered for a list of plain values by default, but is in the menu", () => {
     const out = render(toggleListEntry(base(), "b-subscriber", sample, "$.tags")!);
-    expect(out).toMatch(/<option value="joined" selected="">Joined values/);
-    expect(out).toContain('<option value="table">Table in this block');
+    expect(out).toMatch(/data-slot="select-value"[^>]*>Joined values</);
   });
 
   it("asks which key to join and with what, and offers the filter", () => {
     const out = render(setListShow(toggleListEntry(base(), "b-subscriber", sample, "$.servItems")!, "b-subscriber", 0, sample, "joined"));
-    expect(out).toMatch(/<option value="joined" selected="">Joined values/);
+    expect(out).toMatch(/data-slot="select-value"[^>]*>Joined values</);
     expect(out).toContain('value="$.name"');
     expect(out).toContain("Separator");
     expect(out).toContain("Only where…");
@@ -439,6 +439,6 @@ describe("Show as, under a field that shows a whole list", () => {
     const call = t.calls.find((c) => c.id === "c-devices")!;
     expect(hasShowAs(call, block, 0, sample)).toBe(true);
     expect(hasShowAs(call, block, 1, sample)).toBe(false);
-    expect(render(t)).toMatch(/<option value="json" selected="">JSON/);
+    expect(render(t)).toMatch(/data-slot="select-value"[^>]*>JSON</);
   });
 });

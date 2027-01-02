@@ -1,4 +1,11 @@
+import { Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandItem, CommandList } from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { flowViews, setComposerTextSilent, setPromptFieldsSilent } from "../../../lib/flows/flowView";
 import type { FlowItems } from "../../../lib/flows/items";
@@ -15,7 +22,7 @@ import {
 import type { Flow, FlowNode } from "../../../lib/flows/types";
 import type { Vars } from "../../../lib/template";
 import { CsvTextBox } from "./CsvTextBox";
-import { ClockIcon, FlowsIcon, RetryIcon, SearchIcon, TestingIcon } from "../../shell/Icons";
+import { ClockIcon, FlowsIcon, RetryIcon, TestingIcon } from "../../shell/Icons";
 
 interface Props {
   flowId: string;
@@ -118,7 +125,7 @@ export function StepComposer({
   }, [open]);
 
   // The list opens in the page under the box, so it is brought into view, as is the choice the arrows are on.
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     listRef.current?.scrollIntoView({ block: "nearest" });
@@ -270,44 +277,45 @@ export function StepComposer({
       >
         {promptType === "set-var" && (
           <div className="step-inline-editor-row">
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Variable name</span>
-              <input
+              <Input
                 autoFocus
-                className="mono"
+                className="mono h-7 text-xs"
                 value={promptFields.name ?? ""}
                 placeholder="e.g. token"
                 aria-invalid={Boolean(promptError)}
                 spellCheck={false}
                 onChange={(e) => updateField("name", e.target.value)}
               />
-            </label>
-            <label className="step-inline-field">
+            </Label>
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>Value</span>
-              <input
-                className="mono"
+              <Input
+                className="mono h-7 text-xs"
                 value={promptFields.value ?? ""}
                 placeholder="Value or {{variable}}"
                 spellCheck={false}
                 onChange={(e) => updateField("value", e.target.value)}
               />
-            </label>
+            </Label>
           </div>
         )}
         {promptType === "loop" && (
           <>
             <div className="step-inline-editor-row">
-              <label className="step-inline-field">
+              <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
                 <span>CSV name</span>
-                <input
+                <Input
+                  className="h-7 text-xs"
                   value={promptFields.name ?? "rows.csv"}
                   placeholder="rows.csv"
                   onChange={(e) => updateField("name", e.target.value)}
                 />
-              </label>
-              <button type="button" className="secondary" onClick={() => fileRef.current?.click()}>
+              </Label>
+              <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
                 Load CSV file...
-              </button>
+              </Button>
               <input
                 ref={fileRef}
                 type="file"
@@ -325,21 +333,20 @@ export function StepComposer({
                 }}
               />
             </div>
-            <label className="step-inline-field">
+            <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
               <span>CSV rows (first line is headers)</span>
               <CsvTextBox value={promptFields.text ?? ""} placeholder={"id,name\n1,Ada\n2,Alan"} invalid={Boolean(promptError)} onChange={(text) => updateField("text", text)} />
-            </label>
+            </Label>
           </>
         )}
         {promptType === "run-case" && (
           <div className="step-inline-editor-row">
-            <label className="step-inline-field">
-              <span>Suite</span>
-              <select
-                autoFocus
-                value={promptFields.suiteId ?? ""}
-                onChange={(e) => {
-                  const suiteId = e.target.value;
+            <div className="step-inline-field">
+              <Label className="text-[11px] text-muted-foreground">Suite</Label>
+              <Select
+                value={promptFields.suiteId || "__none__"}
+                onValueChange={(v) => {
+                  const suiteId = v === "__none__" ? "" : v;
                   const firstCase = items.suites.find((s) => s.id === suiteId)?.cases[0]?.id ?? "";
                   const next = { suiteId, caseId: firstCase };
                   setPromptFields(next);
@@ -347,30 +354,40 @@ export function StepComposer({
                   setPromptFieldsSilent(flowId, next, null);
                 }}
               >
-                <option value="">Pick a suite...</option>
-                {items.suites.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name || "(unnamed)"}</option>
-                ))}
-              </select>
-            </label>
-            <label className="step-inline-field">
-              <span>Case</span>
-              <select
-                value={promptFields.caseId ?? ""}
-                onChange={(e) => updateField("caseId", e.target.value)}
+                <SelectTrigger size="sm" className="text-xs">
+                  <SelectValue placeholder="Pick a suite..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Pick a suite...</SelectItem>
+                  {items.suites.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>{s.name || "(unnamed)"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="step-inline-field">
+              <Label className="text-[11px] text-muted-foreground">Case</Label>
+              <Select
+                value={promptFields.caseId || "__none__"}
+                onValueChange={(v) => updateField("caseId", v === "__none__" ? "" : v)}
               >
-                <option value="">Pick a case...</option>
-                {(selectedSuite?.cases ?? []).map((c) => (
-                  <option key={c.id} value={c.id}>{c.name || "(unnamed)"}</option>
-                ))}
-              </select>
-            </label>
+                <SelectTrigger size="sm" className="text-xs">
+                  <SelectValue placeholder="Pick a case..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Pick a case...</SelectItem>
+                  {(selectedSuite?.cases ?? []).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.name || "(unnamed)"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         )}
         {promptError && <p className="step-inline-error" role="status">{promptError}</p>}
-        <div className="step-inline-actions">
-          <button type="button" className="secondary" onClick={closePrompt}>Cancel</button>
-          <button type="button" className="secondary" onClick={commitPrompt}>Add step</button>
+        <div className="step-inline-actions flex items-center gap-1.5">
+          <Button type="button" variant="secondary" size="sm" onClick={closePrompt}>Cancel</Button>
+          <Button type="button" size="sm" onClick={commitPrompt}>Add step</Button>
         </div>
       </div>
     );
@@ -386,12 +403,12 @@ export function StepComposer({
         window.addEventListener("pointerup", () => window.setTimeout(() => setOpen(false)), { once: true });
       }}
     >
-      <div className="step-composer-box">
-        <SearchIcon size={14} />
-        <input
+      <div className="step-composer-box rounded-md border border-border bg-background/80 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/30">
+        <Search className="size-3.5 shrink-0 text-muted-foreground" />
+        <Input
           ref={inputRef}
           type="text"
-          className="step-composer-input"
+          className="step-composer-input h-auto border-0 bg-transparent px-0 py-1.5 shadow-none focus-visible:ring-0"
           role="combobox"
           aria-label={ariaLabel}
           aria-expanded={open}
@@ -425,25 +442,37 @@ export function StepComposer({
           }}
         />
         {onCancel && (
-          <button type="button" className="link-btn small" onClick={onCancel}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={onCancel}>
             Close
-          </button>
+          </Button>
         )}
       </div>
       {open && !locked && (
-        <ul ref={listRef} id={listId} tabIndex={-1} className="step-suggestions" role="listbox" aria-label="Step suggestions">
-          {suggestions.length === 0 ? (
-            <li className="step-suggestions-empty">No matching step, request or suite.</li>
-          ) : (
-            suggestions.map((s, i) => (
-              <li key={`${s.kind}-${s.label}-${i}`} role="option" id={`${listId}-${i}`} aria-selected={i === activeIndex}>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  className={`step-suggestion ${i === activeIndex ? "active" : ""}`}
+        <Command
+          ref={listRef}
+          shouldFilter={false}
+          className="step-suggestions rounded-md border border-border bg-popover p-1 shadow-lg shadow-black/25"
+        >
+          <CommandList id={listId} tabIndex={-1} aria-label="Step suggestions" className="max-h-[280px]">
+            {suggestions.length === 0 ? (
+              <CommandEmpty className="step-suggestions-empty py-3 text-xs text-muted-foreground">
+                No matching step, request or suite.
+              </CommandEmpty>
+            ) : (
+              suggestions.map((s, i) => (
+                <CommandItem
+                  key={`${s.kind}-${s.label}-${i}`}
+                  id={`${listId}-${i}`}
+                  value={`${s.kind}-${s.label}-${i}`}
+                  aria-selected={i === activeIndex}
+                  data-selected={i === activeIndex ? "true" : "false"}
+                  className={cn(
+                    "step-suggestion flex w-full cursor-pointer items-center gap-2.5 rounded-[4px] px-2.5 py-1.5 text-left text-[13px] transition-colors",
+                    i === activeIndex && "active bg-accent text-accent-foreground",
+                  )}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActiveIndex(i)}
-                  onClick={() => pick(s)}
+                  onSelect={() => pick(s)}
                 >
                   <span className="step-suggestion-kind">
                     <SuggestionBadge suggestion={s} />
@@ -454,11 +483,11 @@ export function StepComposer({
                       {s.takes.map((t) => `${t.name} = ${t.value}`).join(", ")}
                     </span>
                   )}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
+                </CommandItem>
+              ))
+            )}
+          </CommandList>
+        </Command>
       )}
     </div>
   );

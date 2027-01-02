@@ -1,6 +1,8 @@
 import type { CSSProperties, MouseEvent } from "react";
+import { AlertTriangle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { RunnerMark } from "../shell/RunnerMark";
-import { AlertIcon } from "../shell/Icons";
 
 interface Props {
   sending: boolean;
@@ -20,10 +22,21 @@ interface Props {
 
 /** One button keeps its size and focus as Send becomes Cancel. */
 export function SendButton({ sending, label, warn = false, guarded = false, style, disabled = false, title, onSend, onCancel, cancelLabel = "Cancel", cancelTitle = "Cancel the request" }: Props) {
-  const face = <>{warn && <><AlertIcon size={13} /> </>}{label}</>;
+  const face = (
+    <>
+      {warn && <AlertTriangle className="size-3.5 shrink-0" aria-hidden />}
+      {label}
+    </>
+  );
   return (
-    <button
-      className={`send ${sending ? (guarded ? "cancel was-guarded" : "cancel") : guarded ? "guarded" : ""}`}
+    <Button
+      variant={sending ? "outline" : guarded ? "guarded" : "primary"}
+      size="lg"
+      className={cn(
+        "send",
+        sending && (guarded ? "cancel was-guarded" : "cancel"),
+        !sending && guarded && "guarded",
+      )}
       style={sending ? undefined : style}
       // The second click of a double click on Send does not stop what the first one started.
       onClick={sending ? (e) => e.detail !== 2 && onCancel() : onSend}
@@ -43,8 +56,8 @@ export function SendButton({ sending, label, warn = false, guarded = false, styl
           </span>
         </>
       ) : (
-        <span>{face}</span>
+        <span className="inline-flex items-center gap-1.5">{face}</span>
       )}
-    </button>
+    </Button>
   );
 }

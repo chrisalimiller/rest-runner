@@ -81,7 +81,7 @@
 
 .tool-input input:not([type="checkbox"]),
 .tool-input select {
-  height: calc(30px * var(--ui-scale));
+  height: calc(36px * var(--ui-scale));
   min-width: min(220px, 100%);
   max-width: 100%;
   border-color: var(--border);
@@ -109,11 +109,14 @@
   max-width: 360px;
 }
 
-/* Same height as the input boxes next to it; the width is fixed so "Look up on Prod" does not widen it. */
+/* Look up button uses canonical <Button size="lg"> (36px height). */
 .tool-lookup {
-  height: calc(30px * var(--ui-scale));
-  min-width: 152px;
-  padding: 0 16px;
+  flex: none;
+}
+
+.tool-head .env-follow {
+  justify-content: flex-start;
+  gap: 10px;
 }
 
 .tool-error {
@@ -126,7 +129,7 @@
 .tool-use-head {
   flex: none;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-muted);
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .tool-head-top {
@@ -147,38 +150,15 @@
   flex: none;
 }
 
-.tool-head-actions .send,
-.tool-head-actions .secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: calc(28px * var(--ui-scale));
-  padding: 0 10px;
-  font-size: var(--fs-sm);
-  border-radius: var(--r-sm);
+.tool-head-actions .build-save {
   white-space: nowrap;
 }
 
-.tool-head-actions .secondary {
-  background: transparent;
-  border: 1px solid var(--border-muted);
-  color: var(--text-soft);
-  box-shadow: none;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-
-.tool-head-actions .secondary:not(.dirty):hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.tool-head-actions .secondary:disabled,
 .tool-head-actions .recent-toggle:disabled {
-  opacity: 1;
+  opacity: 0.45;
   background: transparent;
-  border-color: color-mix(in srgb, var(--border-muted) 65%, transparent);
-  color: var(--placeholder);
+  border-color: transparent;
+  color: var(--muted);
 }
 
 .tool-head-actions .overflow-btn:disabled {
@@ -199,7 +179,7 @@
 .tool-head-actions .tool-refresh {
   margin-right: 4px;
   padding-right: 8px;
-  border-right: 1px solid var(--border-muted);
+  border-right: 1px solid var(--border-hairline);
 }
 
 .tool-refresh select {
@@ -211,7 +191,7 @@
   font-size: var(--fs-sm);
   background-color: transparent;
   background-position: right 6px center;
-  border: 1px solid var(--border-muted);
+  border: 1px solid var(--border-hairline);
   border-radius: var(--r-sm);
   color: var(--text-soft);
   cursor: pointer;
@@ -236,10 +216,10 @@
   align-items: center;
   height: calc(28px * var(--ui-scale));
   padding: 0 10px;
-  border: 1px solid var(--border-muted);
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--text-soft);
+  color: var(--muted);
   font-size: var(--fs-sm);
   font-weight: 500;
   text-decoration: none;
@@ -249,29 +229,9 @@
 
 .tool-head-actions .recent-toggle:hover:not(:disabled) {
   background: var(--bg-hover);
-  border-color: var(--border);
+  border-color: transparent;
   color: var(--text);
   text-decoration: none;
-}
-
-.tool-head-actions .overflow-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(28px * var(--ui-scale));
-  height: calc(28px * var(--ui-scale));
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-soft);
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-
-.tool-head-actions .overflow-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--border-muted);
-  color: var(--text);
 }
 
 .tool-use-head .tool-refresh-note {
@@ -294,7 +254,7 @@
   gap: 12px;
   flex: 1 1 240px;
   min-width: 0;
-  height: calc(30px * var(--ui-scale));
+  height: calc(36px * var(--ui-scale));
   overflow: hidden;
   white-space: nowrap;
   font-size: var(--fs-sm);
@@ -362,7 +322,7 @@
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--tool-row-gap);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -374,11 +334,18 @@
 .tool-board .tool-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: stretch;
 }
 
 .tool-cell {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 calc((100% + var(--tool-row-gap)) * var(--span, 12) / 12 - var(--tool-row-gap));
   min-width: min(220px, 100%);
+}
+
+.tool-cell > .tool-block {
+  flex: 1;
 }
 
 .tool-board[data-stacked="true"] .tool-cell {
@@ -806,8 +773,9 @@
 .tool-error-body {
   max-height: 280px;
   overflow: auto;
-  background: var(--bg-inset);
-  border: 1px solid var(--border-muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
 }
 
 .tool-raw {
@@ -1031,8 +999,8 @@
 
 .tool-block.state-http-error,
 .tool-block.state-network-error {
-  border-color: color-mix(in srgb, var(--bad) 38%, var(--border-muted));
-  background: color-mix(in srgb, var(--bad) 5%, var(--bg-soft));
+  border-color: color-mix(in srgb, var(--bad) 24%, transparent);
+  background: color-mix(in srgb, var(--bad) 5%, transparent);
 }
 
 /* Loading */
@@ -1224,7 +1192,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: calc(30px * var(--ui-scale));
+  height: calc(36px * var(--ui-scale));
 }
 
 .tool-input .tool-input-switch input {

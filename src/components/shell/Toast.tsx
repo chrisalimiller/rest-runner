@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { Button } from "@/components/ui/button";
 import { leaveNotices, NOTICES_ID } from "../useFocusTrap";
 import { createToastTimer, type ToastTimer } from "./toastTimer";
 import { toastBottom } from "../../lib/toastPlacement";
@@ -121,7 +122,7 @@ function ToastView({
   return (
     <motion.div
       layout="position"
-      className="toast"
+      className="toast border border-border/90 bg-popover text-popover-foreground shadow-[0_12px_28px_-6px_rgba(1,4,9,0.65),0_4px_10px_-2px_rgba(1,4,9,0.4)]"
       role="status"
       // Its buttons are done with while it animates away.
       inert={!present}
@@ -141,15 +142,18 @@ function ToastView({
       }}
       drag={reduce ? false : "x"}
       dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={{ left: 0.6, right: 0.08 }}
+      dragElastic={{ left: 0.08, right: 0.6 }}
       dragSnapToOrigin
       onDragEnd={(_, info) => {
-        if (info.offset.x < -80 || info.velocity.x < -110) onDone(item.id, false);
+        if (info.offset.x > 80 || info.velocity.x > 110) onDone(item.id, false);
       }}
     >
-      <span className="toast-text">{item.message}</span>
+      <span className="toast-text text-foreground">{item.message}</span>
       {item.action && (
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
           className="toast-undo"
           onClick={() => {
             item.action?.onAction();
@@ -157,16 +161,24 @@ function ToastView({
           }}
         >
           {item.action.label}
-        </button>
+        </Button>
       )}
       {item.onUndo && (
-        <button className="toast-undo" onClick={() => onDone(item.id, true)}>
+        <Button type="button" variant="ghost" size="xs" className="toast-undo" onClick={() => onDone(item.id, true)}>
           Undo
-        </button>
+        </Button>
       )}
-      <button className="icon-btn toast-close" onClick={() => onDone(item.id, false)} aria-label="Dismiss" title="Dismiss">
-        <CloseIcon />
-      </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="icon-btn toast-close"
+        onClick={() => onDone(item.id, false)}
+        aria-label="Dismiss"
+        title="Dismiss"
+      >
+        <CloseIcon size={13} />
+      </Button>
     </motion.div>
   );
 }

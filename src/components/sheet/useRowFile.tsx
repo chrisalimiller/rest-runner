@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { takePick } from "../../lib/rowSelection";
 import { readRows } from "../../lib/sheet/readRows";
 import { shownText } from "../../lib/sheet/sheetSecrets";
@@ -125,15 +126,15 @@ export function useRowFile({ requestId, drop, active, refused, onRows }: Options
               The file has {rowsText(asking.table.rows.length)}. This request has {rowsText(asking.here)} already. Undo takes back either choice.
             </p>
             <div className="dialog-actions">
-              <button className="secondary" onClick={() => setAsking(null)}>
+              <Button variant="secondary" size="sm" onClick={() => setAsking(null)}>
                 Cancel
-              </button>
-              <button className="secondary" onClick={() => put(asking.table, asking.warnings, "replace")}>
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => put(asking.table, asking.warnings, "replace")}>
                 Replace the {rowsText(asking.here)}
-              </button>
-              <button className="secondary" autoFocus onClick={() => put(asking.table, asking.warnings, "add")}>
+              </Button>
+              <Button variant="secondary" size="sm" autoFocus onClick={() => put(asking.table, asking.warnings, "add")}>
                 Add below
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>

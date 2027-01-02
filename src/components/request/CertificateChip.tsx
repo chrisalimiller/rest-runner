@@ -1,8 +1,10 @@
+import { Lock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { matchCertificate } from "../../lib/certificates";
 import { openCertificates } from "../../lib/certificatesDialog";
 import { isTauri } from "../../lib/http";
 import { useCertificates } from "../CertificatesDialog";
-import { LockIcon } from "../shell/Icons";
 
 interface Props {
   /** The final URL, with variables and query params filled in. */
@@ -23,33 +25,51 @@ export function CertificateChip({ url, skipped, onSkip }: Props) {
 
   if (match.insecure) {
     return (
-      <span className="cert-chip warn" title="A certificate matches this address, but certificates are only used for https.">
-        <LockIcon size={11} /> Certificate not used: http
-      </span>
+      <Badge
+        variant="warning"
+        className="cert-chip warn gap-1 py-0.5 text-[11px] font-medium"
+        title="A certificate matches this address, but certificates are only used for https."
+      >
+        <Lock className="size-3" aria-hidden /> Certificate not used: http
+      </Badge>
     );
   }
   if (match.client) {
     const name = match.client.name || "(unnamed)";
     return (
       <>
-        <button
-          className={`cert-chip ${skipped ? "off" : ""}`}
+        <Button
+          variant={skipped ? "outline" : "secondary"}
+          size="xs"
+          className={`cert-chip h-5 gap-1 rounded-full px-2 py-0 text-[11px] font-medium ${skipped ? "off text-muted-foreground" : ""}`}
           onClick={() => openCertificates(match.client!.id)}
           title={`${skipped ? "Left out for this request" : "Sent with this request"}: ${name} (matched ${match.clientPattern}). Click to open it.`}
         >
-          <LockIcon size={11} /> {skipped ? `Cert off: ${name}` : `Cert: ${name}`}
-        </button>
-        <button className="link-btn small" onClick={() => onSkip(!skipped)} title="Applies to this request only. A matching CA is still trusted.">
+          <Lock className="size-3" aria-hidden /> {skipped ? `Cert off: ${name}` : `Cert: ${name}`}
+        </Button>
+        <Button
+          variant="link"
+          size="xs"
+          className="h-auto p-0 text-[11px]"
+          onClick={() => onSkip(!skipped)}
+          title="Applies to this request only. A matching CA is still trusted."
+        >
           {skipped ? "Use certificate" : "Send without"}
-        </button>
+        </Button>
       </>
     );
   }
   if (match.cas.length > 0) {
     return (
-      <button className="cert-chip" onClick={() => openCertificates(match.cas[0].id)} title={`Trusts the CA of ${match.cas.map((c) => c.name).join(", ")} for this address.`}>
-        <LockIcon size={11} /> CA: {match.cas[0].name}
-      </button>
+      <Button
+        variant="secondary"
+        size="xs"
+        className="cert-chip h-5 gap-1 rounded-full px-2 py-0 text-[11px] font-medium"
+        onClick={() => openCertificates(match.cas[0].id)}
+        title={`Trusts the CA of ${match.cas.map((c) => c.name).join(", ")} for this address.`}
+      >
+        <Lock className="size-3" aria-hidden /> CA: {match.cas[0].name}
+      </Button>
     );
   }
   return null;

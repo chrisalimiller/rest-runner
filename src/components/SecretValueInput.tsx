@@ -1,4 +1,5 @@
 import { useState, type InputHTMLAttributes } from "react";
+import { Input } from "@/components/ui/input";
 import { SECRET_MASK } from "../lib/secrets";
 
 interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> {
@@ -16,7 +17,7 @@ export function SecretValueInput({ value, shown, secret, onFocus, onBlur, ...res
   const [focused, setFocused] = useState(false);
   const fixed = secret && !shown && !focused && value !== "";
   return (
-    <input
+    <Input
       {...rest}
       type={secret && !shown ? "password" : "text"}
       value={fixed ? SECRET_MASK : value}

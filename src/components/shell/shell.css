@@ -6,14 +6,15 @@
 
 .toast-region {
   position: fixed;
-  /* Bottom left. Toast.tsx lifts it above a footer it would cover (lib/toastPlacement.ts). */
+  /* Bottom left, clear of the sidebar footer. Toast.tsx lifts it above any panel footer it would cover (lib/toastPlacement.ts). */
   left: 16px;
+  right: auto;
   bottom: calc(var(--statusbar-h) + 12px);
-  z-index: 200;
+  z-index: 1400;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
   max-width: min(420px, calc(100vw - 32px));
   pointer-events: none;
 }
@@ -21,13 +22,13 @@
 .toast {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 4px 4px 12px;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
   pointer-events: auto;
   background: var(--bg-overlay);
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
-  box-shadow: 0 0 0 1px var(--border-strong), 0 8px 24px var(--shadow-lg), 0 2px 6px var(--shadow-md);
+  box-shadow: 0 12px 28px -6px rgba(1, 4, 9, 0.65), 0 4px 10px -2px rgba(1, 4, 9, 0.4);
   font-size: var(--fs-md);
 }
 
@@ -40,29 +41,28 @@
   .toast-undo:hover {
     text-decoration: underline;
   }
-
-  .toast-undo + .toast-close::before {
-    background: CanvasText;
-  }
 }
 
 .toast-text {
   flex: 1;
   min-width: 0;
+  font-size: var(--fs-md);
   overflow-wrap: anywhere;
 }
 
 .toast-undo {
   color: var(--accent-fg);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
   border-radius: var(--r-sm);
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: 500;
   cursor: pointer;
   padding: 2px 8px;
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .toast-undo,
@@ -78,23 +78,9 @@
 }
 
 .toast-undo:hover {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-}
-
-.toast-undo + .toast-close {
-  position: relative;
-}
-
-.toast-undo + .toast-close::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 5px;
-  bottom: 5px;
-  width: 1px;
-  background: var(--border-muted);
-  pointer-events: none;
+  background: color-mix(in srgb, var(--bg-hover) 90%, transparent);
+  border-color: color-mix(in srgb, var(--accent-fg) 42%, transparent);
+  color: var(--text);
 }
 
 .overflow-menu {
@@ -312,13 +298,16 @@
   display: flex;
   align-items: stretch;
   background: var(--bg-inset);
-  border-top: 1px solid var(--border-muted);
-  font-size: var(--fs-md);
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 
 .sb-right {
   display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
 }
 
 .sb-item,
@@ -326,25 +315,28 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
+  flex: 0 0 auto;
+  width: auto;
+  gap: 6px;
+  padding: 0 10px;
+  min-height: 24px;
+  height: max(24px, calc(var(--statusbar-h) - 10px));
+  align-self: center;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
   font: inherit;
+  font-size: var(--fs-sm);
   cursor: pointer;
-}
-
-.sb-item,
-.sb-act {
-  gap: 7px;
-  padding: 0 14px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .sb-item:hover,
 .sb-act:hover {
-  background: var(--bg-soft);
+  background: rgba(240, 246, 252, 0.06);
   color: var(--text);
 }
 
@@ -357,17 +349,31 @@
 }
 
 .sb-item.on {
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
 }
 
 /* The toggle of the library sidebar, in the corner under it. */
 .sb-sidebar {
-  padding: 0 16px;
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: 6px;
+  padding: 0 10px;
+  justify-content: flex-start;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }
 
-.sb-sidebar.on {
-  background: var(--bg-hover);
+.sb-sidebar.on,
+.sb-sidebar.docked.on {
+  background: transparent;
+  color: var(--text);
+}
+
+.sb-sidebar:hover {
+  background: rgba(240, 246, 252, 0.06);
+  color: var(--text);
 }
 
 .sb-item:focus-visible,
@@ -379,8 +385,11 @@
 .sb-sep {
   flex: none;
   width: 1px;
-  margin: 9px 6px;
-  background: var(--border-muted);
+  height: 14px;
+  align-self: center;
+  margin: 0 6px;
+  background: var(--border-hairline);
+  opacity: 0.7;
 }
 
 .sb-activity {
@@ -674,8 +683,8 @@
   isolation: isolate;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 10px;
   color: var(--muted);
   font-size: var(--fs-md);
   font-weight: 500;
@@ -685,7 +694,7 @@
 .page-tab::before {
   content: "";
   position: absolute;
-  inset: 7px 2px;
+  inset: 8px 1px;
   z-index: -1;
   border-radius: var(--r-sm);
   background: transparent;
@@ -697,7 +706,7 @@
 }
 
 .page-tab:not([aria-current="page"]):hover::before {
-  background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
+  background: color-mix(in srgb, var(--bg-hover) 68%, transparent);
 }
 
 .page-tab:not([aria-current="page"]):active::before {
@@ -712,8 +721,9 @@
 .page-tab::after {
   content: "";
   position: absolute;
-  inset: auto 8px -1px;
+  inset: auto 10px -1px;
   height: 2px;
+  border-radius: 2px 2px 0 0;
   background: var(--tab-underline);
   transform: scaleX(0);
   transition: transform var(--dur-fast) var(--ease-out);
@@ -747,23 +757,47 @@
 }
 
 /* ---------- Top bar & Quick Open polish (contextual selectors beat layout.css regardless of load order) ---------- */
+.topbar {
+  border-bottom-color: var(--border-hairline);
+}
+
 .brand-lockup .brand-beta {
-  border-color: color-mix(in srgb, var(--brand) 38%, transparent);
-  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  padding: 1px 4px;
+  border-color: color-mix(in srgb, var(--border) 75%, transparent);
+  background: color-mix(in srgb, var(--bg-hover) 72%, transparent);
+  color: var(--muted);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
 }
 
 .topbar .quick-open-field {
-  border-color: var(--border-muted);
+  height: calc(30px * var(--ui-scale, 1));
+  background: var(--bg-soft);
+  border-color: var(--border-hairline);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  min-height: 24px;
 }
 
 .topbar .quick-open-field:hover {
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--border-strong) 78%, transparent);
   background: var(--bg-hover);
   color: var(--text-soft);
 }
 
+.topbar .quick-open-field kbd {
+  background: color-mix(in srgb, var(--bg-inset) 70%, transparent);
+  border-color: var(--border-hairline);
+  color: var(--muted);
+}
+
 .topbar .env-switch {
-  border-color: var(--border);
+  height: calc(30px * var(--ui-scale, 1));
+  gap: 2px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--bg-soft) 68%, transparent);
+  border-color: var(--border-hairline);
+  border-radius: var(--r-md);
   transition:
     border-color var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out);
@@ -771,23 +805,18 @@
 
 .topbar .env-switch .env-edit-btn {
   position: relative;
-  margin-left: 5px;
+  margin-left: 1px;
+  color: var(--muted);
 }
 
-.topbar .env-switch .env-edit-btn::before {
-  content: "";
-  position: absolute;
-  left: -3px;
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: var(--border);
-  pointer-events: none;
+.topbar .env-switch .env-edit-btn:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg-hover) 85%, transparent);
 }
 
 .topbar .env-switch:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-soft);
+  border-color: color-mix(in srgb, var(--border-strong) 72%, transparent);
+  background: color-mix(in srgb, var(--bg-hover) 62%, transparent);
 }
 
 .topbar .icon-btn.topbar-about {
@@ -820,10 +849,46 @@
 .topbar .env-switch .env-dropdown-btn,
 .topbar .env-switch .env-edit-btn,
 div.win-controls > button {
+  min-width: 24px;
+  min-height: 24px;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
     transform 140ms var(--ease-out);
+}
+
+div.win-controls > button svg {
+  stroke-width: 1.35;
+}
+
+@media (forced-colors: active) {
+  div.win-controls > button {
+    border: 1px solid ButtonText;
+  }
+
+  div.win-controls > button:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.env-picker-btn {
+  min-height: 24px;
+  font-size: var(--fs-sm);
+}
+
+.env-picker-option .env-dot-neutral {
+  background: var(--border-strong);
+  opacity: 0.65;
+}
+
+.env-picker-option.on .env-picker-option-name {
+  font-weight: inherit;
+}
+
+.env-picker-option[data-selected="true"] {
+  background: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+  color: var(--text);
 }
 
 .topbar .env-switch .env-dropdown-btn:active:not(:disabled),
@@ -835,27 +900,36 @@ div.win-controls > button:active:not(:disabled) {
 .quick-open .quick-open-input kbd,
 .quick-open .quick-open-item kbd,
 .quick-open .quick-open-foot kbd {
-  background: var(--bg-soft);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-inset) 65%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
   color: var(--muted);
 }
 
+.quick-open .quick-open-list {
+  scroll-padding-bottom: 16px;
+}
+
+.quick-open .quick-open-list[data-more="bottom"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+}
+
 .quick-open .quick-open-group-head {
-  padding: 6px 8px 3px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
+  padding: 8px 10px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--faint);
 }
 
 .quick-open .quick-open-item {
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out);
 }
 
 .quick-open .quick-open-item.active {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-hover) 92%, transparent);
   box-shadow: none;
   color: var(--text);
 }

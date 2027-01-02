@@ -1,4 +1,6 @@
 import { useCallback, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cellDisplay } from "../../lib/capture";
 import { drawn, heightOf, makeLayout, PANEL_HEIGHT, shiftOf, topOf, type Layout } from "../../lib/sheet/layout";
 import { blockText, HEAD, move, OWN, tab, type Place } from "../../lib/sheet/moves";
@@ -106,9 +108,10 @@ export function SheetGrid(props: Props) {
   const end = anchor && typeof anchor.row === "number" && typeof row === "number" ? { row: placeOf(anchor.row), column: Math.min(anchor.column, last) } : null;
   const range = end && end.row >= 0 ? { top: Math.min(at.row, end.row), bottom: Math.max(at.row, end.row), from: Math.min(at.column, end.column), to: Math.max(at.column, end.column) } : null;
 
-  const bodyTop = rowHeight * 2 + (own.open ? PANEL_HEIGHT : 0);
+  const headHeight = 36;
+  const bodyTop = headHeight + rowHeight + (own.open ? PANEL_HEIGHT : 0);
   /** What is in view of the rows, below the names of the columns. */
-  const viewOf = (el: { scrollTop: number; clientHeight: number }) => ({ top: el.scrollTop + rowHeight - bodyTop, bottom: el.scrollTop + el.clientHeight - bodyTop });
+  const viewOf = (el: { scrollTop: number; clientHeight: number }) => ({ top: el.scrollTop + headHeight - bodyTop, bottom: el.scrollTop + el.clientHeight - bodyTop });
   const [first, stop] = drawn(layout, ...(({ top, bottom }) => [top, bottom] as const)(viewOf(box.current ?? { scrollTop: sheetViews.get(requestId).scroll.top, clientHeight: size.height })));
   const shownRange = useRef([first, stop]);
   shownRange.current = [first, stop];
@@ -157,7 +160,7 @@ export function SheetGrid(props: Props) {
     const was = before.current;
     before.current = { layout, bodyTop };
     if (was.layout === layout && was.bodyTop === bodyTop) return;
-    const top = el.scrollTop + rowHeight - was.bodyTop;
+    const top = el.scrollTop + headHeight - was.bodyTop;
     if (was.layout.rowHeight === layout.rowHeight) {
       const inOwn = top < 0 ? 0 : bodyTop - was.bodyTop;
       el.scrollTop += shiftOf(was.layout, layout, top, el.scrollTop + el.clientHeight - was.bodyTop, typeof cursor.row === "number" ? cursor.row : null) + inOwn;
@@ -171,7 +174,7 @@ export function SheetGrid(props: Props) {
     reveal.current = false;
     if (at.row >= 0) {
       const top = bodyTop + topOf(layout, at.row);
-      if (top < el.scrollTop + rowHeight) el.scrollTop = top - rowHeight;
+      if (top < el.scrollTop + headHeight) el.scrollTop = top - headHeight;
       else if (top + rowHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + rowHeight - el.clientHeight;
     } else el.scrollTop = 0;
     const facts = STATUS_WIDTH + TIME_WIDTH;
@@ -518,7 +521,7 @@ export function SheetGrid(props: Props) {
       aria-rowcount={ids.length + 3}
       aria-colcount={columns.length + 1}
       aria-activedescendant={editing ? undefined : `${gridId}-active`}
-      style={{ "--rs-row": `${rowHeight}px`, "--rs-columns": template, "--rs-first": `${NUMBER_WIDTH}px`, "--rs-status": `${NUMBER_WIDTH + firstWidth}px`, "--rs-time": `${NUMBER_WIDTH + firstWidth + STATUS_WIDTH}px`, "--rs-time-width": `${TIME_WIDTH}px` } as React.CSSProperties}
+      style={{ "--rs-row": `${rowHeight}px`, "--rs-head-h": `${headHeight}px`, "--rs-columns": template, "--rs-first": `${NUMBER_WIDTH}px`, "--rs-status": `${NUMBER_WIDTH + firstWidth}px`, "--rs-time": `${NUMBER_WIDTH + firstWidth + STATUS_WIDTH}px`, "--rs-time-width": `${TIME_WIDTH}px` } as React.CSSProperties}
       onScroll={onScroll}
       onKeyDown={onKeyDown}
       onCopy={onCopy}
@@ -566,9 +569,9 @@ export function SheetGrid(props: Props) {
                       {c.kind === "cell" && c.used ? `{{${c.label}}}` : c.label}
                     </span>
                     {c.kind === "cell" && !c.saved && (
-                      <span className="rs-unsaved" title="The values of this column are not saved. After a restart they have to be typed again.">
+                      <Badge variant="outline" className="rs-unsaved px-1.5 py-0 text-[10px]" title="The values of this column are not saved. After a restart they have to be typed again.">
                         not saved
-                      </span>
+                      </Badge>
                     )}
                     {sorted && (sort.down ? <ArrowDownIcon size={11} /> : <ArrowUpIcon size={11} />)}
                     {menu.length > 0 && <OverflowMenu items={menu} label={`Column ${c.label}`} tabIndex={-1} onClosed={focus} triggerClass="rs-menu" trigger={<ChevronDownIcon size={11} />} />}
@@ -581,9 +584,9 @@ export function SheetGrid(props: Props) {
 
         <div role="row" aria-rowindex={2} className={`rs-row rs-own${own.result?.failed ? " failed" : ""}${own.open ? " open" : ""}${editing && row === "own" ? " editing" : ""}`} data-row="own">
           <div role="rowheader" aria-colindex={1} className="rs-num" aria-label="Your own row">
-            <button type="button" tabIndex={-1} className="rs-toggle" data-toggle="" aria-expanded={own.open} aria-label={`${own.open ? "Close" : "Open"} your own row`} title="Show what was sent and the answer">
+            <Button type="button" variant="ghost" size="icon-xs" tabIndex={-1} className="rs-toggle size-5 p-0" data-toggle="" aria-expanded={own.open} aria-label={`${own.open ? "Close" : "Open"} your own row`} title="Show what was sent and the answer">
               {own.open ? <ChevronDownIcon size={11} /> : <ChevronRightIcon size={11} />}
-            </button>
+            </Button>
           </div>
           {columns.map((c, i) => {
             const active = activeOf(OWN) === i;
@@ -673,9 +676,9 @@ export function SheetGrid(props: Props) {
           <div className="rs-hint" role="presentation">
             <div className="rs-hint-in">
               <span>Type a row, paste from a spreadsheet, or drop a CSV</span>
-              <button type="button" className="link-btn" tabIndex={ids.length ? -1 : 0} onClick={onChooseFile}>
+              <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" tabIndex={ids.length ? -1 : 0} onClick={onChooseFile}>
                 Choose a file…
-              </button>
+              </Button>
             </div>
           </div>
         </div>

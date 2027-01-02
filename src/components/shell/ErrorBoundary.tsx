@@ -1,5 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { clearViewState } from "../../lib/storage";
+import { AlertIcon } from "./Icons";
 import "./shell.css";
 
 interface State {
@@ -26,26 +30,42 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div className="first-run" role="alert">
-        <div className="first-run-card">
-          <h1>Something went wrong</h1>
-          <p className="muted">REST Runner hit an error it could not recover from. Your saved collections, environments, test suites and flows are not affected.</p>
-          <pre className="crash-message">{error.message || String(error)}</pre>
-          <p className="muted">If reloading does not help, reset the view state: the request being edited and the remembered layout are cleared, nothing you saved is.</p>
-          <div className="crash-actions">
-            <button className="primary-outline" onClick={() => window.location.reload()}>
+      <div className="first-run bg-background text-foreground" role="alert">
+        <Card className="first-run-card border-border bg-card shadow-xl shadow-black/30">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xl tracking-tight text-foreground">Something went wrong</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="muted text-sm text-muted-foreground">
+              REST Runner hit an error it could not recover from. Your saved collections, environments, test suites and flows are not affected.
+            </p>
+            <Alert variant="destructive">
+              <AlertIcon size={15} />
+              <AlertDescription className="w-full">
+                <pre className="crash-message w-full border-0 bg-transparent p-0 font-mono text-xs text-destructive">
+                  {error.message || String(error)}
+                </pre>
+              </AlertDescription>
+            </Alert>
+            <p className="muted text-sm text-muted-foreground">
+              If reloading does not help, reset the view state: the request being edited and the remembered layout are cleared, nothing you saved is.
+            </p>
+          </CardContent>
+          <CardFooter className="crash-actions gap-2">
+            <Button onClick={() => window.location.reload()}>
               Reload
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
               onClick={() => {
                 clearViewState();
                 window.location.reload();
               }}
             >
               Reset view state and reload
-            </button>
-          </div>
-        </div>
+            </Button>
+          </CardFooter>
+        </Card>
       </div>
     );
   }

@@ -1,4 +1,7 @@
 import { useId } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LiteralSecretBanner } from "./shell/LiteralSecretBanner";
 import type { Vars } from "../lib/template";
 import type { AuthConfig } from "../lib/types";
@@ -49,75 +52,85 @@ export function AuthEditor({ auth, onChange, placeholderVars, literalPath, onCon
     placeholderVars ? (
       <PlaceholderInput value={value} vars={placeholderVars} onChange={onValue} spellCheck={false} {...extra} />
     ) : (
-      <input value={value} onChange={(e) => onValue(e.target.value)} spellCheck={false} {...extra} />
+      <Input value={value} onChange={(e) => onValue(e.target.value)} spellCheck={false} {...extra} />
     );
 
   return (
-    <div className="auth">
-      <label className="field">
-        <span>Type</span>
-        <select value={auth.type} onChange={(e) => onChange(defaultsFor(e.target.value as AuthConfig["type"]))}>
-          {Object.entries(LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="auth flex flex-col gap-3">
+      <div className="field">
+        <Label className="text-xs text-muted-foreground">Type</Label>
+        <Select value={auth.type} onValueChange={(v) => onChange(defaultsFor(v as AuthConfig["type"]))}>
+          <SelectTrigger className="w-full max-w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-      {auth.type === "none" && <p className="muted">This request does not use any authorization.</p>}
+      {auth.type === "none" && <p className="muted text-xs text-muted-foreground">This request does not use any authorization.</p>}
 
       {auth.type === "bearer" && (
         <>
-          <label className="field">
-            <span>Token</span>
+          <div className="field">
+            <Label className="text-xs text-muted-foreground">Token</Label>
             {text(auth.token, (token) => onChange({ ...auth, token }), { placeholder: "Token or {{variable}}", ...described("auth.token") })}
-          </label>
+          </div>
           {banner("auth.token", "Token")}
         </>
       )}
 
       {auth.type === "basic" && (
         <>
-          <label className="field">
-            <span>Username</span>
+          <div className="field">
+            <Label className="text-xs text-muted-foreground">Username</Label>
             {text(auth.username, (username) => onChange({ ...auth, username }))}
-          </label>
-          <label className="field">
-            <span>Password</span>
+          </div>
+          <div className="field">
+            <Label className="text-xs text-muted-foreground">Password</Label>
             <PasswordInput
               {...described("auth.password")}
               value={auth.password}
               onChange={(e) => onChange({ ...auth, password: e.target.value })}
             />
-          </label>
+          </div>
           {banner("auth.password", "Password")}
         </>
       )}
 
       {auth.type === "apikey" && (
         <>
-          <label className="field">
-            <span>Key</span>
+          <div className="field">
+            <Label className="text-xs text-muted-foreground">Key</Label>
             {text(auth.key, (key) => onChange({ ...auth, key }), { placeholder: "X-API-Key" })}
-          </label>
-          <label className="field">
-            <span>Value</span>
+          </div>
+          <div className="field">
+            <Label className="text-xs text-muted-foreground">Value</Label>
             {text(auth.value, (value) => onChange({ ...auth, value }), described("auth.value"))}
-          </label>
+          </div>
           {banner("auth.value", "API key value")}
-          <label className="field">
-            <span>Add to</span>
-            <select value={auth.addTo} onChange={(e) => onChange({ ...auth, addTo: e.target.value as "header" | "query" })}>
-              <option value="header">Header</option>
-              <option value="query">Query params</option>
-            </select>
-          </label>
+          <div className="field">
+            <Label className="text-xs text-muted-foreground">Add to</Label>
+            <Select value={auth.addTo} onValueChange={(v) => onChange({ ...auth, addTo: v as "header" | "query" })}>
+              <SelectTrigger className="w-full max-w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="header">Header</SelectItem>
+                <SelectItem value="query">Query params</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </>
       )}
 
       {auth.type !== "none" && (
-        <p className="muted small">A header you add yourself on the Headers tab takes priority over this.</p>
+        <p className="muted small text-xs text-muted-foreground">A header you add yourself on the Headers tab takes priority over this.</p>
       )}
     </div>
   );

@@ -1,4 +1,6 @@
 import { useRef, type KeyboardEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -14,7 +16,7 @@ interface Props<T extends string> {
   label: string;
 }
 
-/** A radio group drawn as joined buttons. Arrow keys move and choose; Tab leaves the group. */
+/** A radio group drawn as joined buttons with shadcn/Linear polish. Arrow keys move and choose; Tab leaves the group. */
 export function Segmented<T extends string>({ options, value, onChange, label }: Props<T>) {
   const root = useRef<HTMLDivElement>(null);
   const focusable = value !== null && options.some((o) => o.value === value) ? value : options[0]?.value;
@@ -31,22 +33,35 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   };
 
   return (
-    <div className="dlg-seg" role="radiogroup" aria-label={label} ref={root} onKeyDown={onKeyDown}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          data-value={o.value}
-          aria-checked={o.value === value}
-          tabIndex={o.value === focusable ? 0 : -1}
-          className={o.value === value ? "on" : ""}
-          title={o.title}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div
+      className="dlg-seg inline-flex w-fit items-center gap-0.5 rounded-md border border-border/80 bg-muted p-0.5"
+      role="radiogroup"
+      aria-label={label}
+      ref={root}
+      onKeyDown={onKeyDown}
+    >
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Button
+            key={o.value}
+            variant="ghost"
+            size="xs"
+            role="radio"
+            data-value={o.value}
+            aria-checked={selected}
+            tabIndex={o.value === focusable ? 0 : -1}
+            className={cn(
+              "h-auto cursor-pointer rounded-[4px] border border-transparent px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors duration-100 outline-none hover:bg-transparent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/70",
+              selected && "on border-border/80 bg-popover text-foreground shadow-xs hover:bg-popover",
+            )}
+            title={o.title}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </Button>
+        );
+      })}
     </div>
   );
 }

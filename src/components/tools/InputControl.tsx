@@ -2,6 +2,12 @@ import { joinRange, splitRange } from "../../lib/tools/dates";
 import { chosenValue, defaultValue, validateInput, type InputChoice } from "../../lib/tools/inputs";
 import type { ToolInput } from "../../lib/tools/types";
 import { runsOnEnter } from "../../lib/tools/view";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+
+const EMPTY_OPTION = "__empty__";
 
 interface Props {
   input: ToolInput;
@@ -34,44 +40,65 @@ export function InputControl({ input, value, onChange, onEnter, disabled, choice
   switch (input.kind) {
     case "dropdown": {
       const options = input.options;
+      const current = value || input.default || options[0] || "";
+      const selectValue = current === "" ? EMPTY_OPTION : current;
       return (
-        <label className="tool-input">
-          <span className="tool-input-label">{label}</span>
-          <select value={value || input.default || options[0] || ""} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
-            {options.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Label className="tool-input flex flex-col items-start gap-1">
+          <span className="tool-input-label text-xs font-medium text-muted-foreground">{label}</span>
+          <Select
+            value={options.length > 0 ? selectValue : undefined}
+            onValueChange={(v) => onChange(v === EMPTY_OPTION ? "" : v)}
+            disabled={disabled}
+          >
+            <SelectTrigger className="w-full min-w-[7rem]" aria-label={label}>
+              <SelectValue placeholder={label}>{current || label}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((o) => (
+                <SelectItem key={o} value={o === "" ? EMPTY_OPTION : o}>
+                  {o}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Label>
       );
     }
     case "select-from-call": {
       const none = choices === null || choices === undefined ? "Look up to load the choices" : "No choices came back";
       const has = !!choices && choices.length > 0;
+      const chosen = has ? chosenValue(choices, shown) : EMPTY_OPTION;
       return (
-        <label className="tool-input">
-          <span className="tool-input-label">{label}</span>
-          <select value={has ? chosenValue(choices, shown) : ""} onChange={(e) => onChange(e.target.value)} disabled={disabled || !has}>
-            {has ? (
-              choices.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))
-            ) : (
-              <option value="">{none}</option>
-            )}
-          </select>
-        </label>
+        <Label className="tool-input flex flex-col items-start gap-1">
+          <span className="tool-input-label text-xs font-medium text-muted-foreground">{label}</span>
+          <Select
+            value={has ? (chosen === "" ? EMPTY_OPTION : chosen) : EMPTY_OPTION}
+            onValueChange={(v) => onChange(v === EMPTY_OPTION ? "" : v)}
+            disabled={disabled || !has}
+          >
+            <SelectTrigger className="w-full min-w-[10rem]" aria-label={label}>
+              <SelectValue placeholder={none}>{has ? (choices.find((c) => c.value === chosen)?.label ?? none) : none}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {has ? (
+                choices.map((c) => (
+                  <SelectItem key={c.value} value={c.value === "" ? EMPTY_OPTION : c.value}>
+                    {c.label}
+                  </SelectItem>
+                ))
+              ) : (
+                <SelectItem value={EMPTY_OPTION}>{none}</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </Label>
       );
     }
     case "number":
       return (
-        <label className="tool-input">
-          <span className="tool-input-label">{label}</span>
-          <input
+        <Label className="tool-input flex flex-col items-start gap-1">
+          <span className="tool-input-label text-xs font-medium text-muted-foreground">{label}</span>
+          <Input
             type="number"
             inputMode="decimal"
             value={value}
@@ -84,26 +111,26 @@ export function InputControl({ input, value, onChange, onEnter, disabled, choice
             disabled={disabled}
             {...marks}
           />
-        </label>
+        </Label>
       );
     case "date":
       return (
-        <label className="tool-input">
-          <span className="tool-input-label">{label}</span>
-          <input type="date" className="tool-input-date" value={shown} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} disabled={disabled} {...marks} />
-        </label>
+        <Label className="tool-input flex flex-col items-start gap-1">
+          <span className="tool-input-label text-xs font-medium text-muted-foreground">{label}</span>
+          <Input type="date" className="tool-input-date" value={shown} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} disabled={disabled} {...marks} />
+        </Label>
       );
     case "date-range": {
       const { from, to } = splitRange(shown);
       return (
         <fieldset className="tool-input tool-input-range" disabled={disabled} {...marks}>
-          <legend className="tool-input-label">{label}</legend>
+          <legend className="tool-input-label text-xs font-medium text-muted-foreground">{label}</legend>
           <div className="tool-input-range-row">
-            <input type="date" className="tool-input-date" value={from} aria-label={`${label}, from`} onChange={(e) => onChange(joinRange(e.target.value, to))} onKeyDown={onKeyDown} aria-invalid={invalid !== null} />
-            <span className="muted" aria-hidden="true">
+            <Input type="date" className="tool-input-date" value={from} aria-label={`${label}, from`} onChange={(e) => onChange(joinRange(e.target.value, to))} onKeyDown={onKeyDown} aria-invalid={invalid !== null} />
+            <span className="muted text-xs text-muted-foreground" aria-hidden="true">
               to
             </span>
-            <input type="date" className="tool-input-date" value={to} aria-label={`${label}, to`} onChange={(e) => onChange(joinRange(from, e.target.value))} onKeyDown={onKeyDown} aria-invalid={invalid !== null} />
+            <Input type="date" className="tool-input-date" value={to} aria-label={`${label}, to`} onChange={(e) => onChange(joinRange(from, e.target.value))} onKeyDown={onKeyDown} aria-invalid={invalid !== null} />
           </div>
         </fieldset>
       );
@@ -111,21 +138,25 @@ export function InputControl({ input, value, onChange, onEnter, disabled, choice
     case "toggle": {
       const on = shown === "true";
       return (
-        <label className="tool-input tool-input-toggle">
-          <span className="tool-input-label">{label}</span>
-          <span className="tool-input-switch">
-            <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked ? "true" : "false")} disabled={disabled} />
+        <Label className="tool-input tool-input-toggle flex flex-col items-start gap-1">
+          <span className="tool-input-label text-xs font-medium text-muted-foreground">{label}</span>
+          <span className="tool-input-switch flex items-center gap-2 text-xs text-foreground">
+            <Switch
+              checked={on}
+              onCheckedChange={(checked) => onChange(checked ? "true" : "false")}
+              disabled={disabled}
+            />
             <span>{on ? (input.onText ?? "On") : (input.offText ?? "Off")}</span>
           </span>
-        </label>
+        </Label>
       );
     }
     default:
       return (
-        <label className="tool-input">
-          <span className="tool-input-label">{label}</span>
-          <input type="text" value={value} placeholder={input.default ?? ""} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} disabled={disabled} spellCheck={false} autoComplete="off" />
-        </label>
+        <Label className="tool-input flex flex-col items-start gap-1">
+          <span className="tool-input-label text-xs font-medium text-muted-foreground">{label}</span>
+          <Input type="text" value={value} placeholder={input.default ?? ""} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} disabled={disabled} spellCheck={false} autoComplete="off" />
+        </Label>
       );
   }
 }

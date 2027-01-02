@@ -1,7 +1,18 @@
-import { OverflowMenu } from "../shell/OverflowMenu";
-import { CloseIcon, TrashIcon, Mark, Marked, ArrowLeftIcon } from "../shell/Icons";
-import { storedSecrets } from "../../lib/secrets";
+import { ArrowLeft, Download, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import { OverflowMenu } from "../shell/OverflowMenu";
+import { TrashIcon, Mark, Marked } from "../shell/Icons";
+import { storedSecrets } from "../../lib/secrets";
 import { saveTextFile } from "../../lib/saveFile";
 import { describeMode } from "../../lib/testing/describe";
 import { iterationText } from "../../lib/testing/caseStatus";
@@ -121,9 +132,9 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
   if (run === null || !times)
     return (
       <section className="explorer">
-        <button className="link-btn" onClick={onBack}>
-          <ArrowLeftIcon label="←" /> {backLabel}
-        </button>
+        <Button variant="ghost" size="sm" className="-ml-2 mb-2 text-muted-foreground hover:text-foreground" onClick={onBack}>
+          <ArrowLeft className="size-3.5" /> {backLabel}
+        </Button>
         <p className="muted">This test run could not be found. It may have been removed.</p>
       </section>
     );
@@ -158,9 +169,9 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
     <section className="explorer">
       <div className="explorer-head">
         <div>
-          <button className="link-btn" onClick={onBack}>
-            <ArrowLeftIcon label="←" /> {backLabel}
-          </button>
+          <Button variant="ghost" size="sm" className="-ml-2 mb-1 h-7 text-muted-foreground hover:text-foreground" onClick={onBack}>
+            <ArrowLeft className="size-3.5" /> {backLabel}
+          </Button>
           <h2>{run.suiteName}</h2>
           <p className="muted small">
             {formatDateTime(run.startedAt)} · {iterationsLabel(run)} iteration{run.iterations === 1 ? "" : "s"}
@@ -181,21 +192,21 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
               {onOpenFlowRun && (
                 <>
                   {" · "}
-                  <button className="link-btn" onClick={() => onOpenFlowRun(run.source!.flowRunId)}>
+                  <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onOpenFlowRun(run.source!.flowRunId)}>
                     Open flow run
-                  </button>
+                  </Button>
                 </>
               )}
             </p>
           )}
         </div>
-        <div className="explorer-actions">
-          <button className="secondary" onClick={() => void exportReport("html")}>
-            Export HTML report
-          </button>
-          <button className="secondary" onClick={() => void exportReport("csv")}>
-            Export CSV report
-          </button>
+        <div className="explorer-actions flex flex-wrap items-center gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => void exportReport("html")}>
+            <Download className="size-3.5" /> Export HTML report
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void exportReport("csv")}>
+            <Download className="size-3.5" /> Export CSV report
+          </Button>
           {onDelete && (
             <OverflowMenu
               label="Run actions"
@@ -204,116 +215,130 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
           )}
         </div>
       </div>
-      {message && <p className="small save-message">{message}</p>}
-      {run.broken && <p className="small warning" role="note">{run.broken}</p>}
+      {message && (
+        <Alert className="py-2 text-xs">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      )}
+      {run.broken && (
+        <Alert variant="warning" className="py-2" role="note">
+          <AlertDescription className="text-xs">{run.broken}</AlertDescription>
+        </Alert>
+      )}
 
       <div className="stat-cards">
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>
             {run.completed} / {run.plannedCases}
           </b>
           <span>case runs done</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b className="status ok">{run.passed}</b>
           <span>passed</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b className={run.failed ? "status bad" : ""}>{run.failed}</b>
           <span>failed</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b className={run.checksFailed ? "status bad" : ""}>
             {run.checksPassed} / {totalChecks}
           </b>
           <span>checks passed</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>{formatDuration(times.wallMs)}</b>
           <span>total time</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>{times.avgMs} ms</b>
           <span>avg · p95 {times.p95Ms} ms</span>
         </div>
       </div>
 
-      <div className="case-summary">
-        <table className="results">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Test case</th>
-              <th>Passed</th>
-              <th>Failed</th>
-              <th>Avg</th>
-              <th>Max</th>
-            </tr>
-          </thead>
-          <tbody>
+      <div className="case-summary rounded-md border border-border bg-card">
+        <Table className="results">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>#</TableHead>
+              <TableHead>Test case</TableHead>
+              <TableHead>Passed</TableHead>
+              <TableHead>Failed</TableHead>
+              <TableHead>Avg</TableHead>
+              <TableHead>Max</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {perCase.map((c) => (
-              <tr
+              <TableRow
                 key={c.caseId}
-                className={caseFilter === c.caseId ? "selected" : ""}
+                data-state={caseFilter === c.caseId ? "selected" : undefined}
+                className={cn("cursor-pointer", caseFilter === c.caseId && "selected")}
                 onClick={() => setSelection((current) => toggleReportCase(current, c.caseId))}
                 title="Show only this case's results"
               >
-                <td>{c.caseIndex + 1}</td>
-                <td>
+                <TableCell className="tabular-nums text-muted-foreground">{c.caseIndex + 1}</TableCell>
+                <TableCell>
                   <span className={`pass-mark ${c.failed ? "bad" : "ok"}`}><Mark glyph={c.failed ? "✕" : "✓"} /></span> {c.caseName}
-                </td>
-                <td className="status ok">{c.passed}</td>
-                <td className={c.failed ? "status bad" : "muted"}>{c.failed}</td>
-                <td>{c.avgMs} ms</td>
-                <td>{c.maxMs} ms</td>
-              </tr>
+                </TableCell>
+                <TableCell className="status ok tabular-nums">{c.passed}</TableCell>
+                <TableCell className={cn("tabular-nums", c.failed ? "status bad" : "muted")}>{c.failed}</TableCell>
+                <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">{c.avgMs} ms</TableCell>
+                <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">{c.maxMs} ms</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
       <div className="explorer-meta small">
         {caseFilter && (
-          <button className="chip active" onClick={() => setSelection(null)}>
-            Case: {perCase.find((c) => c.caseId === caseFilter)?.caseName} <CloseIcon size={10} label="×" />
-          </button>
+          <Button variant="ghost" size="xs" className="h-auto cursor-pointer border-0 bg-transparent p-0 hover:bg-transparent" onClick={() => setSelection(null)}>
+            <Badge variant="default" className="gap-1 rounded-md px-2 py-0.5 text-[11px]">
+              Case: {perCase.find((c) => c.caseId === caseFilter)?.caseName} <X className="size-3" />
+            </Badge>
+          </Button>
         )}
         {checkFilter && (
-          <button
-            className="chip active"
-            style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, maxWidth: "min(100%, 36rem)" }}
+          <Button
+            variant="ghost"
+            size="xs"
+            className="h-auto cursor-pointer border-0 bg-transparent p-0 hover:bg-transparent"
             onClick={() => setSelection(clearReportCheck)}
             title={checkLabel ? `${checkLabel.caseName} · ${checkLabel.checkName}` : undefined}
             aria-label={checkLabel ? `Remove check filter: ${checkLabel.checkName}` : "Remove check filter"}
           >
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              Check: {checkLabel?.checkName ?? "Failed check"}
-            </span>
-            <span aria-hidden="true" style={{ flexShrink: 0 }}><CloseIcon size={10} /></span>
-          </button>
+            <Badge variant="default" className="max-w-[36rem] gap-1 rounded-md px-2 py-0.5 text-[11px]">
+              <span className="truncate">Check: {checkLabel?.checkName ?? "Failed check"}</span>
+              <X className="size-3 shrink-0" aria-hidden="true" />
+            </Badge>
+          </Button>
         )}
         {grid && (
-          <div className="segmented" role="tablist" aria-label="Results view">
-            <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => setView("list")}>
-              List
-            </button>
-            <button role="tab" aria-selected={view === "grid"} className={view === "grid" ? "on" : ""} onClick={() => setView("grid")} title="Rows of the CSV against cases">
-              Grid
-            </button>
-          </div>
+          <Tabs variant="segmented" size="sm" value={view} onValueChange={(v) => setView(v as "list" | "grid")}>
+            <TabsList aria-label="Results view">
+              <TabsTrigger value="list">
+                List
+              </TabsTrigger>
+              <TabsTrigger value="grid" title="Rows of the CSV against cases">
+                Grid
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         )}
         {run.csvName && (
-          <label className="check">
-            <input type="checkbox" checked={failuresFirst} onChange={(e) => setFailuresFirst(e.target.checked)} />
+          <Label className="check flex cursor-pointer items-center gap-1.5 text-xs font-normal">
+            <Checkbox checked={failuresFirst} onCheckedChange={(v) => setFailuresFirst(v === true)} />
             Failures first
-          </label>
+          </Label>
         )}
-        <button className="link-btn" onClick={() => setShowLog((v) => !v)}>
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => setShowLog((v) => !v)}>
           {showLog ? "Hide run log" : `Show run log (${run.log.length})`}
-        </button>
+        </Button>
       </div>
       {showLog && (
-        <ul className="run-log small">
+        <ul className="run-log small rounded-lg border border-border bg-card">
           {run.log.map((l, i) => (
             <li key={i}>
               <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
@@ -326,80 +351,94 @@ export function TestRunExplorer({ runId, preloaded, currentEnvironment, onBack, 
         {grid && view === "grid" ? (
           <div className="results-list">
             <div className="results-scroll result-grid-scroll">
-              <table className="result-grid">
-                <thead>
-                  <tr>
-                    <th>CSV row</th>
+              <Table className="result-grid">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>CSV row</TableHead>
                     {grid.columns.map((c) => (
-                      <th key={c.caseId} title={c.caseName}>
+                      <TableHead key={c.caseId} title={c.caseName}>
                         {c.caseIndex + 1}. {c.caseName}
-                      </th>
+                      </TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {grid.rows.map((row) => (
-                    <tr key={row.iteration}>
-                      <th scope="row" title={row.title}>
+                    <TableRow key={row.iteration} className="hover:bg-transparent">
+                      <TableHead scope="row" title={row.title}>
                         {row.title}
-                      </th>
+                      </TableHead>
                       {row.cells.map((cell, i) => (
-                        <td key={i}>
+                        <TableCell key={i} className="p-0">
                           {cell ? (
-                            <button
-                              className={`grid-cell ${cell.passed ? "ok" : "bad"} ${selected === cell.resultIndex ? "selected" : ""}`}
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              className={`grid-cell h-auto w-full rounded-none font-normal ${cell.passed ? "ok" : "bad"} ${selected === cell.resultIndex ? "selected" : ""}`}
                               onClick={() => setSelected(cell.resultIndex)}
                               aria-label={`${row.title}, ${grid.columns[i].caseName}: ${cell.passed ? "passed" : "failed"}, ${cell.label}`}
                               aria-pressed={selected === cell.resultIndex}
                             >
                               {cell.label}
-                            </button>
+                            </Button>
                           ) : (
                             <span className="muted" title="Not run">
                               ·
                             </span>
                           )}
-                        </td>
+                        </TableCell>
                       ))}
-                    </tr>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </div>
         ) : (
         <div className="results-list">
           <div className="results-toolbar">
-            {(["all", "passed", "failed"] as const).map((f) => (
-              <label key={f} className="radio">
-                <input type="radio" checked={filter === f} onChange={() => setFilter(f)} />
-                {f === "all" ? `All (${run.completed})` : f === "passed" ? `Passed (${run.passed})` : `Failed (${run.failed})`}
-              </label>
-            ))}
-            <input className="search" type="search" placeholder="Search case, URL, value, check" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <RadioGroup
+              value={filter}
+              onValueChange={(v) => setFilter(v as Filter)}
+              className="flex flex-row items-center gap-3"
+              aria-label="Filter test results"
+            >
+              {(["all", "passed", "failed"] as const).map((f) => {
+                const id = `test-run-filter-${f}`;
+                return (
+                  <div key={f} className="flex items-center gap-1.5">
+                    <RadioGroupItem value={f} id={id} />
+                    <Label htmlFor={id} className="cursor-pointer text-xs font-normal text-foreground">
+                      {f === "all" ? `All (${run.completed})` : f === "passed" ? `Passed (${run.passed})` : `Failed (${run.failed})`}
+                    </Label>
+                  </div>
+                );
+              })}
+            </RadioGroup>
+            <Input className="search ml-auto h-7 max-w-[260px] text-xs" type="search" placeholder="Search case, URL, value, check" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <div className="results-scroll" tabIndex={0} onKeyDown={onKeyDown}>
-            <table className="results test-results">
-              <thead>
-                <tr>
-                  <th>Iter.</th>
-                  <th>Case</th>
-                  <th>Status</th>
-                  <th>Checks</th>
-                  <th>Time</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className="results-scroll rounded-md border border-border" tabIndex={0} onKeyDown={onKeyDown}>
+            <Table className="results test-results">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Iter.</TableHead>
+                  <TableHead>Case</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Checks</TableHead>
+                  <TableHead>Time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {visible.map(({ r, index }) => (
                   <ResultRow key={index} result={r} selected={selected === index} onSelect={() => setSelected(index)} />
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             {filtered.length === 0 && <p className="muted small pad">No results match.</p>}
             {filtered.length > visible.length && (
-              <button className="link-btn show-more" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+              <Button variant="link" size="xs" className="link-btn show-more text-xs" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
                 Showing {visible.length} of {filtered.length}. Show {Math.min(PAGE_SIZE, filtered.length - visible.length)} more
-              </button>
+              </Button>
             )}
           </div>
         </div>

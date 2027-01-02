@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Modal } from "./shell/Modal";
-import { AlertIcon, CheckIcon, CloseIcon } from "./shell/Icons";
+import { AlertTriangle, Check, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { RevealButton } from "./shell/RevealButton";
 import { Segmented } from "./shell/Segmented";
 import { getActiveEnvironmentId } from "../lib/activeEnvironment";
@@ -90,6 +97,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   const toast = useToast();
   const counter = useRef(0);
   const input = useRef<HTMLInputElement>(null);
+  const chooseFilesBtn = useRef<HTMLButtonElement>(null);
   // Review against what is saved now, read when the dialog opens. The import itself re-reads it.
   const current = useMemo(() => readWorkspace(), []);
   const outcome = useMemo(() => computeImport(current, choices, openProjectOf(libraryStore.get())), [current, choices]);
@@ -179,9 +187,11 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
         return (
           <li key={label} className={`imp-step${on ? " on" : ""}${complete ? " done" : ""}`} aria-current={on ? "step" : undefined}>
             <span className="imp-step-mark" aria-hidden>
-              {complete ? <CheckIcon size={10} /> : i + 1}
+              {complete ? <Check className="size-2.5" /> : i + 1}
             </span>
-            <span>{label}</span>
+            <span>
+              <span className={on ? "text-foreground font-medium" : complete ? "text-foreground/80" : "text-muted-foreground"}>{label}</span>
+            </span>
             {complete && <span className="sr-only"> (done)</span>}
           </li>
         );
@@ -190,9 +200,9 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   );
 
   const closeButton = (
-    <button className="icon-btn" onClick={onClose} disabled={busy} aria-label="Close">
-      <CloseIcon />
-    </button>
+    <Button type="button" variant="ghost" size="icon-sm" className="icon-btn" onClick={onClose} disabled={busy} aria-label="Close">
+      <X className="size-4" />
+    </Button>
   );
 
   const fileErrors = scans.filter((s) => s.error).length;
@@ -213,13 +223,13 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
   };
 
   const header = (
-    <div className="modal-head dlg-head">
-      <h3>{done ? (done.kind === "undone" ? "Import undone" : "Import finished") : "Import"}</h3>
+    <div className="modal-head dlg-head border-b border-border px-5 py-3">
+      <DialogTitle className="text-[15px] font-semibold">{done ? (done.kind === "undone" ? "Import undone" : "Import finished") : "Import"}</DialogTitle>
       {!done && stage === "review" && unresolved > 0 && (
-        <span className="dlg-pill danger">
-          <AlertIcon size={11} />
+        <Badge variant="destructive" className="dlg-pill danger">
+          <AlertTriangle className="size-3" />
           {plural(unresolved, "clash", "clashes")} to resolve
-        </span>
+        </Badge>
       )}
       {closeButton}
     </div>
@@ -251,7 +261,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
                 {done.result.outcome.lines.map((l, i) => (
                   <li key={i}>
                     <span className="imp-tick" aria-hidden>
-                      <CheckIcon size={14} />
+                      <Check className="size-3.5" />
                     </span>
                     {l}
                   </li>
@@ -259,7 +269,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
                 {done.result.certificates && (
                   <li>
                     <span className="imp-tick" aria-hidden>
-                      <CheckIcon size={14} />
+                      <Check className="size-3.5" />
                     </span>
                     {done.result.certificates}
                   </li>
@@ -268,7 +278,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
             </div>
             {done.result.outcome.warnings.length > 0 && (
               <div className="dlg-banner" role="status">
-                <AlertIcon size={14} />
+                <AlertTriangle className="size-3.5 shrink-0" />
                 <div className="dlg-banner-text">
                   <strong>{plural(done.result.outcome.warnings.length, "warning")}</strong>
                   <ul className="imp-warn-list">
@@ -289,14 +299,14 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
       </>
     );
     foot = (
-      <div className="dlg-foot">
+      <div className="dlg-foot border-t border-border px-5 py-3">
         {done.kind === "done" && (
-          <button className="secondary" onClick={() => undo(done.result)}>
+          <Button type="button" variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={() => undo(done.result)}>
             Undo import
-          </button>
+          </Button>
         )}
         <span className="spacer" />
-        <button className="secondary" onClick={onClose}>Done</button>
+        <Button type="button" variant="secondary" size="sm" className="border-border" onClick={onClose}>Done</Button>
       </div>
     );
   } else if (stage === "add") {
@@ -323,12 +333,12 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
               <p className="import-drop-title">Drop files here</p>
               <p className="dlg-hint">Postman collections, environments and globals; Insomnia (v4 JSON) and Bruno exports; .env files; REST Runner files. The format is detected for you.</p>
               <div className="import-drop-actions">
-                <button className="secondary" data-autofocus onClick={() => input.current?.click()}>
+                <Button ref={chooseFilesBtn} type="button" variant="secondary" size="sm" data-autofocus onClick={() => input.current?.click()}>
                   Choose files…
-                </button>
-                <button className="secondary" onClick={() => setPaste((p) => !p)} aria-expanded={paste}>
+                </Button>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setPaste((p) => !p)} aria-expanded={paste}>
                   Paste text…
-                </button>
+                </Button>
               </div>
               <input
                 ref={input}
@@ -343,9 +353,11 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
             </div>
             {paste && (
               <div className="import-paste">
-                <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste exported JSON or the contents of a .env file" aria-label="Pasted text" rows={5} spellCheck={false} />
-                <button
-                  className="secondary"
+                <Textarea value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste exported JSON or the contents of a .env file" aria-label="Pasted text" rows={5} spellCheck={false} className="font-mono text-xs" />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={pasted.trim() === ""}
                   onClick={() => {
                     addText("Pasted text", pasted);
@@ -354,7 +366,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
                   }}
                 >
                   Add pasted text
-                </button>
+                </Button>
               </div>
             )}
             {scans.length > 0 && (
@@ -374,9 +386,9 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
                         <span className={`dlg-pill${scan.format ? "" : " warn"}`}>{scan.format || "Not recognised"}</span>
                       )}
                       {!scan.error && <span className="imp-file-count">{plural(scan.items.length, "item")}</span>}
-                      <button className="link-btn" onClick={() => removeFile(i)} aria-label={`Remove ${scan.file}`}>
+                      <Button type="button" variant="link" size="xs" className="link-btn" onClick={() => removeFile(i)} aria-label={`Remove ${scan.file}`}>
                         Remove
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -385,13 +397,15 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
       </>
     );
     foot = (
-      <div className="dlg-foot">
+      <div className="dlg-foot border-t border-border px-5 py-3">
           <span className="muted small">{choices.length === 0 ? (fileErrors > 0 ? "Nothing importable yet." : "Add a file to begin.") : `${plural(choices.length, "item")} found`}</span>
           <span className="spacer" />
-          <button className="secondary" onClick={onClose}>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            type="button"
+            size="sm"
             disabled={choices.length === 0}
             onClick={() => {
               setSelectedKey((k) => k ?? choices[0]?.item.key ?? null);
@@ -399,7 +413,7 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
             }}
           >
             Review
-          </button>
+          </Button>
         </div>
     );
   } else {
@@ -415,12 +429,20 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
             const name = c.name.trim() || c.item.name;
             return (
               <div key={c.item.key} className={`dlg-item imp-item${i === selectedIndex ? " active" : ""}`}>
-                <input type="checkbox" checked={c.checked} onChange={(e) => patch(c.item.key, { checked: e.target.checked })} aria-label={`Import ${c.item.name}`} />
-                <button className="imp-item-btn" onClick={() => setSelectedKey(c.item.key)} aria-current={i === selectedIndex ? "true" : undefined} title={`${KIND_LABELS[c.item.kind]}: ${name}`}>
+                <Checkbox checked={c.checked} onCheckedChange={(checked) => patch(c.item.key, { checked: checked === true })} aria-label={`Import ${c.item.name}`} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="imp-item-btn h-auto flex-1 justify-start gap-2 rounded-[4px] px-1.5 py-1 text-left font-normal"
+                  onClick={() => setSelectedKey(c.item.key)}
+                  aria-current={i === selectedIndex ? "true" : undefined}
+                  title={`${KIND_LABELS[c.item.kind]}: ${name}`}
+                >
                   <span className={`dlg-dot${color ? "" : " none"}`} style={color ? { background: color } : undefined} aria-hidden />
                   <span className="dlg-item-name">{name}</span>
                   {clash ? <span className="dlg-pill danger">Clash</span> : <span className="dlg-item-count">{c.item.detail.split(" ")[0]}</span>}
-                </button>
+                </Button>
               </div>
             );
           })}
@@ -451,20 +473,20 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
       </>
     );
     foot = (
-      <div className="dlg-foot">
+      <div className="dlg-foot border-t border-border px-5 py-3">
         {unresolved > 0 ? (
-          <span className="dlg-pill danger">
-            <AlertIcon size={11} />
+          <Badge variant="destructive" className="dlg-pill danger">
+            <AlertTriangle className="size-3" />
             {plural(unresolved, "clash", "clashes")} to resolve
-          </span>
+          </Badge>
         ) : (
           <span className="muted small">{`${checkedCount} of ${choices.length} selected`}</span>
         )}
         {clashCount > 0 && (
           <span className="imp-apply-all">
-            <button className="secondary" onClick={() => setApplyAll((a) => !a)} aria-expanded={applyAll}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setApplyAll((a) => !a)} aria-expanded={applyAll}>
               Apply one answer to all
-            </button>
+            </Button>
             {applyAll && (
               <Segmented<Resolution>
                 label="Answer for every clash"
@@ -479,46 +501,60 @@ export function ImportDialog({ onClose: onDismiss, onChanged }: Props) {
           </span>
         )}
         <span className="spacer" />
-        <button className="secondary" onClick={() => setStage("add")} disabled={busy}>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setStage("add")} disabled={busy}>
           Back
-        </button>
-        <button
+        </Button>
+        <Button
+          type="button"
+          size="sm"
           disabled={!ready || busy}
           onClick={() => void doImport()}
           title={ready ? undefined : checkedCount === 0 ? "Check something to import" : "Answer every name clash first"}
         >
           {busy ? "Importing…" : `Import${checkedCount > 0 ? ` ${checkedCount}` : ""}`}
-        </button>
+        </Button>
       </div>
     );
   }
 
   return (
     <>
-      <Modal label="Import" onClose={onClose} className="dlg-modal import-modal">
-        {header}
-        <div className="dlg-body">
-          {side}
-          <div className="imp-stage-wrap">
-            <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-              <motion.section
-                className="dlg-main"
-                key={stageKey}
-                aria-label={mainLabel}
-                custom={direction}
-                variants={stageVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={stageTransition}
-              >
-                {main}
-              </motion.section>
-            </AnimatePresence>
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent
+          showCloseButton={false}
+          aria-label="Import"
+          className={`dlg-modal import-modal max-w-5xl sm:max-w-5xl gap-0 overflow-hidden p-0${done ? " import-modal-done" : ""}`}
+          onOpenAutoFocus={(e) => {
+            if (stage === "add" && !done) {
+              e.preventDefault();
+              chooseFilesBtn.current?.focus();
+            }
+          }}
+        >
+          {header}
+          <div className="dlg-body">
+            {side}
+            <div className="imp-stage-wrap">
+              <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+                <motion.section
+                  className="dlg-main"
+                  key={stageKey}
+                  aria-label={mainLabel}
+                  custom={direction}
+                  variants={stageVariants}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
+                  transition={stageTransition}
+                >
+                  {main}
+                </motion.section>
+              </AnimatePresence>
+            </div>
           </div>
-        </div>
-        {foot}
-      </Modal>
+          {foot}
+        </DialogContent>
+      </Dialog>
       {asking && (
         <ToolDraftQuestion
           key={asking.toolId}
@@ -579,7 +615,7 @@ function ItemDetail({ choice, clash, takenName, environments, importedEnvironmen
     <>
       {clash && (
         <div className="dlg-banner danger" role="alert">
-          <AlertIcon size={14} />
+          <AlertTriangle className="size-3.5 shrink-0" />
           <span className="dlg-banner-text">
             <strong>
               {KIND_ARTICLE[item.kind]} named {wanted} already exists.
@@ -591,14 +627,14 @@ function ItemDetail({ choice, clash, takenName, environments, importedEnvironmen
       <div className="dlg-section">
         <div className="dlg-section-head">
           <span className="dlg-label">Details</span>
-          <span className="dlg-pill">{KIND_LABELS[item.kind]}</span>
+          <Badge variant="secondary" className="dlg-pill">{KIND_LABELS[item.kind]}</Badge>
         </div>
         <div className="dlg-field">
-          <label className="dlg-field-label" htmlFor="imp-name">
+          <Label className="dlg-field-label" htmlFor="imp-name">
             Name
-          </label>
+          </Label>
           {canRename ? (
-            <input id="imp-name" type="text" value={choice.name} onChange={(e) => onChange({ name: e.target.value })} disabled={!choice.checked} />
+            <Input id="imp-name" type="text" value={choice.name} onChange={(e) => onChange({ name: e.target.value })} disabled={!choice.checked} />
           ) : (
             <span className="dlg-static">{item.name}</span>
           )}
@@ -620,19 +656,19 @@ function ItemDetail({ choice, clash, takenName, environments, importedEnvironmen
           </div>
         )}
         {item.kind === "environment" && (
-          <div className="imp-checks">
-            <label className="dlg-check">
-              <input type="checkbox" checked={choice.isProduction} disabled={!choice.checked} onChange={(e) => onChange({ isProduction: e.target.checked })} />
-              <span>
+          <div className="imp-checks flex flex-col gap-2">
+            <div className="dlg-check flex items-start gap-2">
+              <Checkbox id={`imp-prod-${item.key}`} checked={choice.isProduction} disabled={!choice.checked} onCheckedChange={(c) => onChange({ isProduction: c === true })} className="mt-0.5" />
+              <Label htmlFor={`imp-prod-${item.key}`} className="cursor-pointer font-normal text-foreground">
                 Production environment <span className="dlg-hint">Asks before a send or run goes here.</span>
-              </span>
-            </label>
-            <label className="dlg-check">
-              <input type="checkbox" checked={choice.markSecrets} disabled={!choice.checked} onChange={(e) => onChange({ markSecrets: e.target.checked })} />
-              <span>
+              </Label>
+            </div>
+            <div className="dlg-check flex items-start gap-2">
+              <Checkbox id={`imp-secrets-${item.key}`} checked={choice.markSecrets} disabled={!choice.checked} onCheckedChange={(c) => onChange({ markSecrets: c === true })} className="mt-0.5" />
+              <Label htmlFor={`imp-secrets-${item.key}`} className="cursor-pointer font-normal text-foreground">
                 Mark secret-looking values <span className="dlg-hint">Names like token, key, secret, password. Postman secret variables are always secret.</span>
-              </span>
-            </label>
+              </Label>
+            </div>
           </div>
         )}
         <p className="dlg-hint imp-source">
@@ -646,13 +682,13 @@ function ItemDetail({ choice, clash, takenName, environments, importedEnvironmen
       )}
       {unlocked && (
         <div className="dlg-banner" role="status">
-          <AlertIcon size={14} />
+          <AlertTriangle className="size-3.5 shrink-0" />
           <span className="dlg-banner-text">{lostLockNote(choice.name.trim() || item.name)}</span>
         </div>
       )}
       {choice.checked && item.warnings.length > 0 && (
         <div className="dlg-banner" role="status">
-          <AlertIcon size={14} />
+          <AlertTriangle className="size-3.5 shrink-0" />
           <ul className="imp-warn-list dlg-banner-text">
             {item.warnings.map((w, i) => (
               <li key={i}>{w}</li>
@@ -666,44 +702,44 @@ function ItemDetail({ choice, clash, takenName, environments, importedEnvironmen
             <span className="dlg-label">Variables ({vars.length})</span>
           </div>
           <div className="dlg-scroll">
-            <table className="dlg-table">
-              <thead>
-                <tr>
-                  <th style={{ width: "34%" }}>Variable</th>
-                  <th>Value</th>
-                  <th className="col-secret">Secret</th>
-                  <th className="col-show">Show</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="dlg-table">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead style={{ width: "34%" }}>Variable</TableHead>
+                  <TableHead>Value</TableHead>
+                  <TableHead className="col-secret">Secret</TableHead>
+                  <TableHead className="col-show">Show</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {vars.map((v) => {
                   const shown = revealed.has(revealKey(item.key, v.id));
                   return (
-                    <tr key={v.id}>
-                      <td>
+                    <TableRow key={v.id}>
+                      <TableCell>
                         <span className="dlg-static mono" title={v.key}>
                           {v.key}
                         </span>
-                      </td>
-                      <td>
+                      </TableCell>
+                      <TableCell>
                         <span className="dlg-static mono" title={v.secret && !shown ? undefined : v.value}>
                           {v.secret && !shown ? "••••••••" : v.value}
                         </span>
-                      </td>
-                      <td className="col-secret">{v.secret ? "Yes" : "–"}</td>
-                      <td className="col-show">{v.secret && <RevealButton shown={shown} onToggle={() => onToggleReveal(item.key, v.id)} subject={v.key} />}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="col-secret">{v.secret ? "Yes" : "–"}</TableCell>
+                      <TableCell className="col-show">{v.secret && <RevealButton shown={shown} onToggle={() => onToggleReveal(item.key, v.id)} subject={v.key} />}</TableCell>
+                    </TableRow>
                   );
                 })}
                 {vars.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="muted">
+                  <TableRow>
+                    <TableCell colSpan={4} className="muted">
                       No variables.
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 )}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

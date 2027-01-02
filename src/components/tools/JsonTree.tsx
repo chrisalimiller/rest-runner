@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { buildTree, type TreeNode } from "../../lib/tools/builder";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { ChevronDownIcon, ChevronRightIcon, CheckIcon } from "../shell/Icons";
 
 interface Props {
@@ -23,7 +25,7 @@ interface Props {
 export function JsonTree({ sample, isPicked, onPick, rootLabel = "Whole response", rootPickable = false, label, reveal }: Props) {
   const root = useMemo(() => buildTree(sample), [sample]);
   return (
-    <div className="json-tree" role="tree" aria-label={label}>
+    <div className="json-tree rounded-md border border-border bg-background/80 p-1.5" role="tree" aria-label={label}>
       <TreeRow node={root} depth={0} isPicked={isPicked} onPick={onPick} rootLabel={rootLabel} rootPickable={rootPickable} reveal={reveal} />
     </div>
   );
@@ -57,17 +59,25 @@ function TreeRow({ node, depth, isPicked, onPick, rootLabel, rootPickable, revea
   const hidden = node.kind === "array" && node.total !== undefined && node.total > node.children.length ? node.total - node.children.length : 0;
   return (
     <div role="treeitem" aria-expanded={branch ? open : undefined} aria-selected={picked} className="json-node">
-      <div className={`json-line ${picked ? "picked" : ""}`} style={{ paddingLeft: depth * 14 }}>
+      <div
+        className={cn(
+          picked ? "json-line picked bg-primary/12 text-foreground" : "json-line hover:bg-accent/60",
+          "rounded-[4px] transition-colors duration-100",
+        )}
+        style={{ paddingLeft: depth * 14 }}
+      >
         {branch ? (
-          <button type="button" className="json-twisty" onClick={() => setOpen(!open)} aria-label={open ? `Collapse ${name}` : `Expand ${name}`}>
+          <Button type="button" variant="ghost" size="icon-xs" className="json-twisty h-5 w-4 shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)} aria-label={open ? `Collapse ${name}` : `Expand ${name}`}>
             <span aria-hidden="true">{open ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />}</span>
-          </button>
+          </Button>
         ) : (
           <span className="json-twisty" aria-hidden="true" />
         )}
-        <button
+        <Button
           type="button"
-          className="json-pick"
+          variant="ghost"
+          size="xs"
+          className="json-pick h-auto flex-1 justify-start gap-1.5 rounded-none px-1 py-0.5 text-left font-normal"
           disabled={!pickable}
           onClick={() => onPick(node.path)}
           title={pickable ? `${picked ? "Remove" : "Use"} ${node.path}` : node.pickable ? "Open it to pick a value inside" : "This name cannot be written as a path"}
@@ -76,11 +86,11 @@ function TreeRow({ node, depth, isPicked, onPick, rootLabel, rootPickable, revea
           <span className="json-key">{name}</span>
           <span className={`json-val kind-${node.kind}`}>{node.preview}</span>
           {picked && (
-            <span className="json-check" aria-hidden="true">
+            <span className="json-check text-primary" aria-hidden="true">
               <CheckIcon size={11} />
             </span>
           )}
-        </button>
+        </Button>
       </div>
       {branch && open && (
         <div role="group">
@@ -88,7 +98,7 @@ function TreeRow({ node, depth, isPicked, onPick, rootLabel, rootPickable, revea
             <TreeRow key={`${c.path}:${c.key}`} node={c} depth={depth + 1} isPicked={isPicked} onPick={onPick} rootLabel={rootLabel} rootPickable={rootPickable} reveal={reveal} />
           ))}
           {hidden > 0 && (
-            <div className="json-more muted small" style={{ paddingLeft: (depth + 1) * 14 + 22 }}>
+            <div className="json-more muted small text-muted-foreground" style={{ paddingLeft: (depth + 1) * 14 + 22 }}>
               {hidden} more like these
             </div>
           )}

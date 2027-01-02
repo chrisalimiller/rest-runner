@@ -1,3 +1,9 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { guardStyle, type Environment } from "../../lib/environments";
 import type { RunEnvironment } from "../../lib/runEnvironment";
 import { RunEnvironmentLabel } from "../RunEnvironmentLabel";
@@ -339,7 +345,7 @@ export function SuiteEditor(props: Props) {
     <main className="suite-doc" ref={docRef} aria-label="Suite">
       <div className="suite-head">
         <div className="suite-title">
-          <input className="suite-name" title={suite.name} value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
+          <Input className="suite-name h-8 border-transparent bg-transparent px-1 font-semibold shadow-none hover:border-border focus-visible:border-ring" title={suite.name} value={suite.name} onChange={(e) => onChange({ ...suite, name: e.target.value })} aria-label="Suite name" />
           {props.running && props.live ? (
             <span className="small running-line" role="status">
               {runningLabel(props.live.results, props.live.iterations, props.live.planned)}
@@ -359,8 +365,8 @@ export function SuiteEditor(props: Props) {
           )}
           {/* The hidden copy of the text gives the box its height, so a long description wraps. */}
           <div className="suite-description-grow" data-value={suite.description}>
-            <textarea
-              className="suite-description"
+            <Textarea
+              className="suite-description min-h-0 resize-none border-transparent bg-transparent px-1 py-0.5 text-xs shadow-none hover:border-border focus-visible:border-ring"
               rows={1}
               value={suite.description}
               // For text with line breaks that did not come through onPaste, such as a drop: the caret stays after it.
@@ -403,10 +409,10 @@ export function SuiteEditor(props: Props) {
             {props.notice}
           </span>
         )}
-        <button className="secondary icon-label" onClick={props.onOpenSettings}>
+        <Button variant="secondary" size="sm" className="icon-label" onClick={props.onOpenSettings}>
           <SlidersIcon />
           Run settings &amp; data
-        </button>
+        </Button>
         <OverflowMenu
           label="Suite actions"
           items={[
@@ -416,12 +422,14 @@ export function SuiteEditor(props: Props) {
           ]}
         />
         {props.running ? (
-          <button className="send cancel icon-label" onClick={props.onStop}>
+          <Button variant="destructive" size="sm" className="send cancel icon-label" onClick={props.onStop}>
             Stop
-          </button>
+          </Button>
         ) : (
-          <button
-            className={`send icon-label ${props.guard ? "guarded" : ""}`}
+          <Button
+            variant={props.guard ? "guarded" : "primary"}
+            size="sm"
+            className={cn("send icon-label", props.guard && "guarded")}
             style={guardStyle(props.guard) as React.CSSProperties | undefined}
             onClick={props.onRun}
             disabled={enabledCount === 0 || props.anyRunning}
@@ -429,7 +437,7 @@ export function SuiteEditor(props: Props) {
           >
             <PlayFilledIcon />
             {props.guard ? props.guard.runSuite : "Run suite"}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -456,9 +464,10 @@ export function SuiteEditor(props: Props) {
               {title && <h3 className="step-group-title section-title">{title}</h3>}
               <section className={`step ${lifted?.id === c.id ? "lifted" : ""}`} data-case-id={c.id} aria-label={`Case ${di + 1}: ${c.name}`}>
                 <div className="step-rail">
-                  <button
-                    type="button"
-                    className="step-handle"
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="step-handle h-auto w-auto rounded-full p-0 hover:bg-transparent"
                     aria-roledescription="draggable case"
                     aria-label={`Reorder case ${di + 1}: ${c.name}`}
                     title="Drag to reorder, or press Space, then the arrow keys"
@@ -473,7 +482,7 @@ export function SuiteEditor(props: Props) {
                     onBlur={() => lifted?.id === c.id && lifted.how === "keyboard" && setLifted(null)}
                   >
                     <StatusDisc disc={disc} n={di + 1} tally={tally} tried={tried} currentEnvironment={props.currentEnvironment} />
-                  </button>
+                  </Button>
                   <span className="step-line" />
                 </div>
                 <div className="step-body">
@@ -525,12 +534,12 @@ export function SuiteEditor(props: Props) {
               <span className="disc dashed" aria-hidden />
             </div>
             <div className="step-body add-buttons">
-              <button className="dashed-btn" onClick={() => setPicking(true)}>
+              <Button variant="outline" size="sm" className="dashed-btn border-dashed text-muted-foreground hover:text-foreground" onClick={() => setPicking(true)}>
                 + From saved request
-              </button>
-              <button className="dashed-btn" onClick={() => addCases([newTestCase()])}>
+              </Button>
+              <Button variant="outline" size="sm" className="dashed-btn border-dashed text-muted-foreground hover:text-foreground" onClick={() => addCases([newTestCase()])}>
                 + Blank case
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -597,8 +606,8 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
   return (
     <div className={`case-card ${failed ? "failed" : ""} ${c.enabled ? "" : "skipped"}`}>
       <div className="case-card-head">
-        <input type="checkbox" checked={c.enabled} disabled={locked} onChange={(e) => onToggle(e.target.checked)} aria-label={`Include ${c.name}`} title={locked ? "Edits apply to the next run" : "Include in runs"} />
-        <button className="case-open" onClick={onOpen} title={`Open ${c.name}\n${c.request.url}`}>
+        <Checkbox checked={c.enabled} disabled={locked} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Include ${c.name}`} title={locked ? "Edits apply to the next run" : "Include in runs"} />
+        <Button variant="ghost" size="sm" className="case-open h-auto justify-start font-normal hover:bg-transparent" onClick={onOpen} title={`Open ${c.name}\n${c.request.url}`}>
           <span className="case-name">{c.name}</span>
           {c.blocked ? (
             <span className="small tone-bad"><CrossIcon size={10} /> Request missing</span>
@@ -629,15 +638,15 @@ function CaseSummary({ testCase: c, latest, tried, currentEnvironment, locked, o
                 <>
                   <span className="small muted">sets</span>
                   {sets.map((v) => (
-                    <span key={v.name} className="var-chip mono">
+                    <Badge key={v.name} variant="secondary" className="var-chip rounded-sm px-1.5 py-0 font-mono text-[10px]">
                       {v.name}
-                    </span>
+                    </Badge>
                   ))}
                 </>
               )}
             </>
           )}
-        </button>
+        </Button>
       </div>
       {failed && latest && <div className="case-failure mono"><CrossIcon size={10} label="✕" /> {failureLine(latest)}</div>}
     </div>

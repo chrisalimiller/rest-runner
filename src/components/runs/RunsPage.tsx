@@ -1,3 +1,9 @@
+import { AlertCircle, History, Pin, Search, X } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { libraryStore } from "../../lib/library/libraryStore";
@@ -25,7 +31,6 @@ import { currentMasker } from "../../lib/secrets";
 import { RUN_LIMITS } from "../../lib/runs/trim";
 import { openUpdateDialog } from "../../lib/updateDialog";
 import { preventRepeatedButtonActivation, useProductionConfirm } from "../shell/ConfirmProductionDialog";
-import { AlertIcon, CloseIcon, PinIcon, SearchIcon } from "../shell/Icons";
 import { useToast } from "../shell/Toast";
 import { useEnvironments } from "../useEnvironments";
 import { SectionVariablesPanel } from "../variables/SectionVariablesPanel";
@@ -605,25 +610,6 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
     if (openRun) void showRun(openRun.id);
   }, [openRun]);
 
-  const onFilterBarKeyDown = (e: React.KeyboardEvent) => {
-    const buttons = [...(filterBarRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (idx < 0) return;
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      buttons[(idx + 1) % buttons.length]?.focus();
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      buttons[(idx - 1 + buttons.length) % buttons.length]?.focus();
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      buttons[0]?.focus();
-    } else if (e.key === "End") {
-      e.preventDefault();
-      buttons[buttons.length - 1]?.focus();
-    }
-  };
-
   const diskFullMessage =
     storageError ??
     (liveSaveError && isQuotaMessage(liveSaveError)
@@ -659,15 +645,28 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
           />
         )
       ) : (
-        <div className="runs-layout">
+        <div className={cn("runs-layout", isEmptyList && "runs-page-empty")}>
           <main className="runs-main" aria-label="Runs">
-            <div className="runs-toolbar">
+            <div className={cn("runs-toolbar", isEmptyDatabase && "runs-toolbar-muted")}>
               <div
                 ref={filterBarRef}
-                className="runs-filters"
                 role="toolbar"
                 aria-label="Filter runs"
-                onKeyDown={onFilterBarKeyDown}
+                className="runs-filters inline-flex h-[calc(28px*var(--ui-scale,1))] w-fit flex-none flex-wrap items-center gap-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-recessed)] p-0.5 text-muted-foreground"
+                onKeyDown={(e) => {
+                  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+                  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                  if (index === -1 || buttons.length === 0) return;
+                  let next = -1;
+                  if (e.key === "ArrowRight") next = (index + 1) % buttons.length;
+                  else if (e.key === "ArrowLeft") next = (index - 1 + buttons.length) % buttons.length;
+                  else if (e.key === "Home") next = 0;
+                  else if (e.key === "End") next = buttons.length - 1;
+                  if (next !== -1) {
+                    e.preventDefault();
+                    buttons[next].focus();
+                  }
+                }}
               >
                 {FILTERS.map((f) => {
                   const activeFilter = filter === f.id;
@@ -675,27 +674,30 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
                     <button
                       key={f.id}
                       type="button"
-                      className={`runs-filter-btn ${activeFilter ? "active" : ""}`}
                       aria-pressed={activeFilter}
+                      data-state={activeFilter ? "active" : "inactive"}
+                      className="runs-filter-btn inline-flex h-full flex-none cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border border-transparent px-2.5 text-xs font-medium text-muted-foreground shadow-none outline-none transition-[background-color,border-color,color,box-shadow] duration-120 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/65 disabled:pointer-events-none disabled:opacity-45 data-[state=active]:border-[var(--border)] data-[state=active]:bg-[var(--surface-elevated)] data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05),0_1px_2px_0_rgba(1,4,9,0.28)] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
                       onClick={() => setFilter(f.id)}
                     >
-                      {f.id === "pinned" && <PinIcon size={12} filled={activeFilter} />}
+                      {f.id === "pinned" && <Pin className={cn("size-3", activeFilter && "fill-current")} />}
                       <span>{f.label}</span>
                       {f.id === "pinned" && pinnedCount > 0 && (
-                        <span className="runs-filter-count">{pinnedCount}</span>
+                        <Badge variant="outline" className="runs-filter-count h-4 rounded-sm border-border/80 px-1 py-0 text-[10px]">
+                          {pinnedCount}
+                        </Badge>
                       )}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="runs-search-wrap">
+              <div className="runs-search-wrap relative">
                 <span className="runs-search-icon" aria-hidden="true">
-                  <SearchIcon size={13} />
+                  <Search className="size-3.5 text-muted-foreground" />
                 </span>
-                <input
+                <Input
                   type="search"
-                  className="runs-search"
+                  className="runs-search h-7 pl-7 pr-7 text-xs"
                   aria-label="Search runs"
                   placeholder="Search runs"
                   value={query}
@@ -708,39 +710,39 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
                   }}
                 />
                 {query && (
-                  <button
+                  <Button
                     type="button"
-                    className="runs-search-clear"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="runs-search-clear size-5"
                     aria-label="Clear search"
                     onClick={() => setQuery("")}
                   >
-                    <CloseIcon size={12} />
-                  </button>
+                    <X className="size-3" />
+                  </Button>
                 )}
               </div>
             </div>
 
             {diskFullMessage && (
-              <div className="runs-alert" role="alert">
-                <div className="runs-alert-body">
-                  <span className="runs-alert-icon" aria-hidden="true">
-                    <AlertIcon size={15} />
-                  </span>
-                  <span>
+              <Alert variant="destructive" className="runs-alert flex items-center justify-between gap-3 py-2.5" role="alert">
+                <div className="runs-alert-body flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+                  <AlertDescription className="text-xs text-foreground">
                     <strong>{diskFullMessage}</strong> Delete old runs, unpin large ones, or clear saved runs in Settings to free space.
-                  </span>
+                  </AlertDescription>
                 </div>
-                <div className="runs-alert-actions">
+                <div className="runs-alert-actions flex shrink-0 items-center gap-2">
                   {pinnedCount > 0 && filter !== "pinned" && (
-                    <button type="button" className="secondary" onClick={() => setFilter("pinned")}>
+                    <Button type="button" variant="secondary" size="xs" onClick={() => setFilter("pinned")}>
                       Show pinned
-                    </button>
+                    </Button>
                   )}
-                  <button type="button" className="secondary" onClick={openUpdateDialog}>
+                  <Button type="button" variant="secondary" size="xs" onClick={openUpdateDialog}>
                     Open Settings
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Alert>
             )}
 
             {loading && pages.length === 0 && visibleLive.length === 0 ? (
@@ -751,6 +753,9 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
               <div className="runs-empty" role="status">
                 {isEmptyDatabase ? (
                   <>
+                    <div className="runs-empty-icon" aria-hidden="true">
+                      <History className="size-5" />
+                    </div>
                     <h2>No runs yet</h2>
                     <p>
                       Every send, CSV run, suite run, flow run and lookup from the last 30 days shows up here. Send a request or run a CSV, suite, flow or lookup to get started.
@@ -761,9 +766,9 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
                     <h2>No pinned runs</h2>
                     <p>Pin a run from its panel to keep it past 30 days and outside the 1 GB limit.</p>
                     <div className="runs-empty-actions">
-                      <button type="button" className="secondary" onClick={() => setFilter("all")}>
+                      <Button type="button" variant="secondary" size="sm" onClick={() => setFilter("all")}>
                         Show all runs
-                      </button>
+                      </Button>
                     </div>
                   </>
                 ) : (
@@ -774,16 +779,17 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
                       {scanning ? ". Still searching older runs…" : ". Try clearing the search or choosing another filter."}
                     </p>
                     <div className="runs-empty-actions">
-                      <button
+                      <Button
                         type="button"
-                        className="secondary"
+                        variant="secondary"
+                        size="sm"
                         onClick={() => {
                           setFilter("all");
                           setQuery("");
                         }}
                       >
                         Clear filters
-                      </button>
+                      </Button>
                     </div>
                   </>
                 )}
@@ -805,32 +811,34 @@ export function RunsPage({ active, openRun, onEditEnvironments, onOpenItem }: Ru
             )}
           </main>
 
-          <RunDetailPanel
-            selectedLive={selectedLive}
-            selectedStored={selectedStored}
-            pendingRun={Boolean(pendingSelectId && selectedId === pendingSelectId && !selectedLive && !selectedStored)}
-            detail={detail && selectedStored && detail.run.id === selectedStored.id ? detail : null}
-            detailLoading={detailLoading || (!!selectedStored && detail?.run.id !== selectedStored.id)}
-            lastPassed={detail && selectedStored && detail.run.id === selectedStored.id ? lastPassed : null}
-            library={library}
-            environments={environments}
-            activeEnvId={envId}
-            onStopLive={stopLiveRun}
-            onRerun={handleRerun}
-            onOpenReport={(saved) => setSubview({ kind: "report", saved })}
-            onOpenCompare={(saved) => setSubview({ kind: "compare", saved })}
-            onOpenItem={onOpenItem}
-            onTogglePin={(stored) => void handleTogglePin(stored)}
-            onDelete={(stored) => void handleDelete(stored)}
-            onBackToList={() => {
-              if (visibleLive.length > 0 || visibleSaved.length > 0) {
-                listFocusRef.current?.();
-              } else {
-                filterBarRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-              }
-            }}
-            panelFocusRef={panelFocusRef}
-          />
+          {!isEmptyList && (
+            <RunDetailPanel
+              selectedLive={selectedLive}
+              selectedStored={selectedStored}
+              pendingRun={Boolean(pendingSelectId && selectedId === pendingSelectId && !selectedLive && !selectedStored)}
+              detail={detail && selectedStored && detail.run.id === selectedStored.id ? detail : null}
+              detailLoading={detailLoading || (!!selectedStored && detail?.run.id !== selectedStored.id)}
+              lastPassed={detail && selectedStored && detail.run.id === selectedStored.id ? lastPassed : null}
+              library={library}
+              environments={environments}
+              activeEnvId={envId}
+              onStopLive={stopLiveRun}
+              onRerun={handleRerun}
+              onOpenReport={(saved) => setSubview({ kind: "report", saved })}
+              onOpenCompare={(saved) => setSubview({ kind: "compare", saved })}
+              onOpenItem={onOpenItem}
+              onTogglePin={(stored) => void handleTogglePin(stored)}
+              onDelete={(stored) => void handleDelete(stored)}
+              onBackToList={() => {
+                if (visibleLive.length > 0 || visibleSaved.length > 0) {
+                  listFocusRef.current?.();
+                } else {
+                  filterBarRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+                }
+              }}
+              panelFocusRef={panelFocusRef}
+            />
+          )}
         </div>
       )}
 

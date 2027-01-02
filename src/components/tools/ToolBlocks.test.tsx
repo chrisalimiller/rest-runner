@@ -34,7 +34,7 @@ describe("the refresh button of a block", () => {
 
   it("is in a data block's header when the page can refresh blocks", () => {
     expect(button(card("b-subscriber", live, tool, withRefresh))).toContain('aria-label="Refresh Subscriber"');
-    expect(button(card("b-subscriber", live, tool, withRefresh))).not.toContain("disabled");
+    expect(button(card("b-subscriber", live, tool, withRefresh))).not.toContain('disabled=""');
     expect(card("b-invoices", stateOf([]), tool, withRefresh)).toContain("tool-block-refresh");
   });
   it("is not there without a handler (Build mode), for a saved lookup, or for blocks that show no call", () => {
@@ -68,10 +68,12 @@ describe("block types", () => {
 
   it("table: a row per list item", () => {
     const html = card("b-invoices", stateOf([done("c-invoices", { invoices: [{ number: "INV-1", amount: 40, paid: true }, { number: "INV-2", amount: 40, paid: false }] })]));
-    expect(html).toContain('<th scope="col" aria-sort="none"><button type="button" class="tool-th-sort">Invoice<');
+    expect(html).toContain("aria-sort=\"none\"");
+    expect(html).toContain("tool-th-sort");
+    expect(html).toContain("Invoice");
     expect(html.match(/<tr/g)).toHaveLength(3);
     expect(html).toContain("INV-2");
-    expect(html).toContain("<td>No</td>");
+    expect(html).toContain(">No</td>");
   });
 
   it("fields: a list shown as rows draws a table with the first rows and \"and N more\"", () => {
@@ -82,9 +84,9 @@ describe("block types", () => {
     };
     const html = card("b-subscriber", stateOf([done("c-subscriber", { items: [{ n: "a" }, { n: "b" }, { n: "c" }, { n: "d" }] })]), t);
     expect(html).toContain("tool-field-table");
-    expect(html).toContain("<th>Name</th>");
-    expect(html).toContain("<td>b</td>");
-    expect(html).not.toContain("<td>c</td>");
+    expect(html).toContain(">Name</th>");
+    expect(html).toContain(">b</td>");
+    expect(html).not.toContain(">c</td>");
     expect(html).toContain("Show 2 more (2 left)");
     expect(html).not.toContain("and 2 more");
   });
@@ -118,7 +120,7 @@ describe("block types", () => {
 
   it("action: an enabled button before it is pressed", () => {
     const html = card("b-suspend", stateOf([]));
-    expect(html).not.toMatch(/<button[^>]*disabled/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""/);
     expect(html).toContain("Suspend");
   });
 
@@ -283,7 +285,7 @@ describe("block states", () => {
   it("after the pick the chosen row is checked, and rows are selectable again only when the page can change the row", () => {
     const state = stateOf([{ ...devices, picked: { index: 1 } }]);
     const readOnly = card("b-devices", state, pickTool);
-    expect(readOnly).toContain('class="picked"');
+    expect(readOnly).toContain("picked");
     expect(readOnly).toContain('aria-checked="true"');
     expect(readOnly).not.toContain("Use none");
     expect(readOnly).not.toContain("tabindex");
@@ -416,11 +418,11 @@ describe("tables on lists you pick in", () => {
   it("a table draws 100 rows and a button for the rest; every column heading sorts", () => {
     const many = { devices: Array.from({ length: 250 }, (_, i) => ({ model: `Phone ${i}`, imei: String(i) })), services: [] };
     const html = card("b-devices", stateOf([done("c-devices", many)]), listTool());
-    expect(html.match(/<tr role="radio"/g)).toHaveLength(100);
+    expect(html.match(/role="radio"/g)).toHaveLength(100);
     expect(html).toContain("Show 100 more (150 left)");
     expect(html).toContain("Phone 99<");
     expect(html).not.toContain("Phone 100<");
-    expect(html).toContain('class="tool-th-sort"');
+    expect(html).toContain("tool-th-sort");
     const few = card("b-devices", stateOf([done("c-devices", { devices: many.devices.slice(0, 100), services: [] })]), listTool());
     expect(few).not.toContain("tool-show-more");
   });
@@ -433,10 +435,10 @@ describe("tables on lists you pick in", () => {
 
   it("expandable rows show a closed disclosure button on rows that have more to show", () => {
     const html = card("b-devices", stateOf([done("c-devices", expandBody)]), expandTool(true));
-    expect(html).toContain('class="tool-row-toggle"');
+    expect(html).toContain("tool-row-toggle");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("Show details of iPhone");
-    expect(html.match(/class="tool-row-toggle"/g)).toHaveLength(1);
+    expect(html.match(/tool-row-toggle/g)).toHaveLength(2);
     expect(html).not.toContain("tool-row-detail");
   });
 
@@ -449,7 +451,7 @@ describe("tables on lists you pick in", () => {
     let reads = 0;
     for (const item of tableRows(call, result, tableBlock.listId)) Object.defineProperty(item, "secret", { enumerable: true, get: () => (reads++, "s") });
     const html = card("b-devices", stateOf([result]), t);
-    expect(html.match(/class="tool-row-toggle"/g)).toHaveLength(2);
+    expect(html.match(/tool-row-toggle(?!-gap)/g)).toHaveLength(2);
     expect(reads).toBe(0);
     expect(tableView(tableBlock, call, result).details?.[1].pairs).toEqual([{ label: "secret", value: "s" }]);
     expect(reads).toBe(2);
@@ -495,9 +497,8 @@ describe("the board", () => {
 describe("InputControl", () => {
   it("renders a dropdown with its choices", () => {
     const html = renderToStaticMarkup(<InputControl input={{ name: "region", label: "Region", kind: "dropdown", options: ["EU", "US"], default: "US" }} value="" onChange={() => {}} onEnter={() => {}} />);
-    expect(html).toContain("<select");
-    expect(html).toContain("<option value=\"EU\"");
-    expect(html).toContain("selected");
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain(">US<");
   });
 });
 
@@ -603,7 +604,7 @@ describe("colour rules and links in Use mode", () => {
     const t = withField("b-invoices", { rules: [{ when: { op: "contains" as const, value: "INV-2" }, tone: "warning" as const }] });
     const html = card("b-invoices", stateOf([done("c-invoices", { invoices: [{ number: "INV-1", amount: 40, paid: true }, { number: "INV-2", amount: 40, paid: false }] })]), t);
     expect(html).toContain('<span class="tool-badge tool-rule rule-warning">INV-2</span>');
-    expect(html).toContain("<td>INV-1</td>");
+    expect(html).toContain(">INV-1</td>");
   });
 
   it("a Number value takes the tone as a colour of its text", () => {

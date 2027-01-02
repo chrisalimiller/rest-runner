@@ -10,7 +10,7 @@ export function useSlidingUnderline(strip: RefObject<HTMLElement | null>, active
     const el = strip.current;
     if (!el) return;
     const measure = () => {
-      const tab = el.querySelector<HTMLElement>(".active");
+      const tab = el.querySelector<HTMLElement>('.active, [data-state="active"]');
       if (!tab) {
         el.style.setProperty("--ul-scale", "0");
         return;
@@ -23,7 +23,7 @@ export function useSlidingUnderline(strip: RefObject<HTMLElement | null>, active
     // Counts and labels change a tab's width without changing which tab is active.
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    el.querySelectorAll("button").forEach((b) => ro.observe(b));
+    el.querySelectorAll('button, [role="tab"]').forEach((b) => ro.observe(b));
     return () => ro.disconnect();
   }, [strip, activeKey]);
 }

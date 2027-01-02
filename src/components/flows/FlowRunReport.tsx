@@ -1,6 +1,16 @@
+import { AlertCircle, ArrowLeft, MoreHorizontal, Trash2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { triggerText } from "../../lib/flows/scheduleChip";
-import { OverflowMenu } from "../shell/OverflowMenu";
-import { TrashIcon, Mark, ArrowLeftIcon } from "../shell/Icons";
+import { Mark } from "../shell/Icons";
 import { currentMasker, storedSecrets } from "../../lib/secrets";
 import { useEffect, useMemo, useState } from "react";
 import { formatMs } from "../../lib/earlierSends";
@@ -92,9 +102,9 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
             <strong>{child.suiteName}</strong>: {child.passed} of {child.completed} case run{child.completed === 1 ? "" : "s"} passed · {child.checksPassed} of{" "}
             {child.checksPassed + child.checksFailed} checks
           </span>
-          <button className="secondary" onClick={onOpenChild}>
+          <Button variant="secondary" size="sm" onClick={onOpenChild}>
             Open full report
-          </button>
+          </Button>
         </div>
       )}
       <h4 className="section-title">
@@ -104,17 +114,19 @@ function StepDetail({ step, onOpenChild }: { step: FlowStep; onOpenChild: () => 
       {rows.length === 0 ? (
         <p className="muted small">No variables yet.</p>
       ) : (
-        <table className="kv readonly small flow-var-table">
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.name} className={r.change ? `var-${r.change}` : undefined}>
-                <td>{r.name}</td>
-                <td>{r.change === "removed" ? <s>{mask(r.value)}</s> : mask(r.value)}</td>
-                <td className="var-change">{r.change ?? ""}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="overflow-hidden rounded-md border border-border">
+          <Table className="kv readonly small flow-var-table text-xs">
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.name} className={r.change ? `var-${r.change}` : undefined}>
+                  <TableCell className="px-2.5 py-1.5 font-mono">{r.name}</TableCell>
+                  <TableCell className="px-2.5 py-1.5 font-mono">{r.change === "removed" ? <s>{mask(r.value)}</s> : mask(r.value)}</TableCell>
+                  <TableCell className="var-change px-2.5 py-1.5">{r.change ? <Badge variant="outline" className="px-1.5 py-0 text-[10px]">{r.change}</Badge> : ""}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </div>
   );
@@ -158,9 +170,9 @@ export function FlowRunReport({ runId, currentEnvironment, notice, backLabel = "
   if (run === null)
     return (
       <section className="explorer">
-        <button className="link-btn" onClick={onBack}>
-          <ArrowLeftIcon label="←" /> {backLabel}
-        </button>
+        <Button variant="link" size="sm" className="link-btn h-auto gap-1.5 p-0" onClick={onBack}>
+          <ArrowLeft className="size-3.5" /> {backLabel}
+        </Button>
         <p className="muted">This flow run could not be found. It may have been removed.</p>
       </section>
     );
@@ -188,66 +200,80 @@ export function FlowRunReport({ runId, currentEnvironment, notice, backLabel = "
     <section className="explorer flow-report">
       <div className="explorer-head">
         <div>
-          <button className="link-btn" onClick={onBack}>
-            <ArrowLeftIcon label="←" /> {backLabel}
-          </button>
+          <Button variant="link" size="sm" className="link-btn h-auto gap-1.5 p-0" onClick={onBack}>
+            <ArrowLeft className="size-3.5" /> {backLabel}
+          </Button>
           <h2>{run.flowName}</h2>
           <p className="muted small">
             {formatDateTime(run.startedAt)} · {triggerText(run) ?? "Run button"} · <RunEnvironmentLabel run={run.environmentName === undefined ? { environmentName: "" } : run} current={currentEnvironment} />
           </p>
         </div>
-        <div className="explorer-actions">
-          <button className="secondary" onClick={() => onShowCanvas(run)}>
+        <div className="explorer-actions flex flex-wrap items-center gap-1.5">
+          <Button variant="secondary" size="sm" onClick={() => onShowCanvas(run)}>
             Show in the flow
-          </button>
-          <button className="secondary" onClick={() => void exportReport("html")}>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void exportReport("html")}>
             Export HTML report
-          </button>
-          <button className="secondary" onClick={() => void exportReport("csv")}>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void exportReport("csv")}>
             Export CSV report
-          </button>
+          </Button>
           {captureLoops(run).length > 0 && (
-            <button className="secondary" onClick={() => void exportReport("captures")} title="One line per loop row with the captured values and a status for each">
+            <Button variant="secondary" size="sm" onClick={() => void exportReport("captures")} title="One line per loop row with the captured values and a status for each">
               Export captured values CSV
-            </button>
+            </Button>
           )}
-          <OverflowMenu
-            label="Run actions"
-            items={[{ label: "Delete run", icon: <TrashIcon />, onSelect: () => onDelete(run), danger: true, title: "Exported reports are not affected" }]}
-          />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="Run actions">
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem variant="destructive" onSelect={() => onDelete(run)} title="Exported reports are not affected">
+                <Trash2 className="size-3.5" />
+                Delete run
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       {notice && <p className="small notice" role="status">{notice}</p>}
       {message && <p className="small save-message">{message}</p>}
 
       <div className="stat-cards">
-        <div className="stat">
+        <Card className="stat gap-0.5 rounded-md border-border bg-card px-3 py-2 shadow-none">
           <b className={run.end === "passed" ? "status ok" : run.end === "passed-handled" ? "status warn" : run.end === "failed" ? "status bad" : ""}>{flowEndLabel(run)}</b>
           <span>result</span>
-        </div>
-        <div className="stat">
+        </Card>
+        <Card className="stat gap-0.5 rounded-md border-border bg-card px-3 py-2 shadow-none">
           <b>{run.steps}</b>
           <span>steps ran</span>
-        </div>
-        <div className="stat">
+        </Card>
+        <Card className="stat gap-0.5 rounded-md border-border bg-card px-3 py-2 shadow-none">
           <b className="status ok">{run.passedSteps}</b>
           <span>run steps passed</span>
-        </div>
-        <div className="stat">
+        </Card>
+        <Card className="stat gap-0.5 rounded-md border-border bg-card px-3 py-2 shadow-none">
           <b className={run.failedSteps ? "status bad" : ""}>{run.failedSteps}</b>
           <span>run steps failed</span>
-        </div>
-        <div className="stat">
-          <b>{formatDuration(flowRunWallMs(run))}</b>
+        </Card>
+        <Card className="stat gap-0.5 rounded-md border-border bg-card px-3 py-2 shadow-none">
+          <b className="tabular-nums">{formatDuration(flowRunWallMs(run))}</b>
           <span>total time</span>
-        </div>
+        </Card>
       </div>
-      {run.endReason && run.end !== "passed" && run.end !== "passed-handled" && <p className="small flow-problem error">{run.endReason}</p>}
+      {run.endReason && run.end !== "passed" && run.end !== "passed-handled" && (
+        <Alert variant="destructive" className="flow-problem error py-2 text-xs">
+          <AlertCircle className="size-3.5" />
+          <AlertDescription>{run.endReason}</AlertDescription>
+        </Alert>
+      )}
 
       <div className="explorer-meta small">
-        <button className="link-btn" onClick={() => setShowLog((v) => !v)}>
+        <Button variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => setShowLog((v) => !v)}>
           {showLog ? "Hide run log" : `Show run log (${run.log.length})`}
-        </button>
+        </Button>
       </div>
       {showLog && (
         <ul className="run-log small">
@@ -260,56 +286,63 @@ export function FlowRunReport({ runId, currentEnvironment, notice, backLabel = "
       )}
 
       {hasRows && (
-        <div className="flow-view-switch" role="tablist" aria-label="Report view">
-          <button role="tab" aria-selected={view === "steps"} className={view === "steps" ? "on" : ""} onClick={() => setView("steps")}>
-            Steps
-          </button>
-          <button role="tab" aria-selected={view === "rows"} className={view === "rows" ? "on" : ""} onClick={() => setView("rows")}>
-            Rows
-          </button>
-        </div>
+        <Tabs variant="segmented" size="sm" value={view} onValueChange={(v) => setView(v as "steps" | "rows")} className="flow-view-switch gap-0">
+          <TabsList aria-label="Report view">
+            <TabsTrigger value="steps">Steps</TabsTrigger>
+            <TabsTrigger value="rows">Rows</TabsTrigger>
+          </TabsList>
+        </Tabs>
       )}
       {hasRows && view === "rows" ? (
         <FlowRowsView steps={steps} selectedStep={selected} onOpenChild={setChild} onRerunFailed={onRerunFailed ? (loopId, rows) => onRerunFailed(run.flowId, loopId, rows) : undefined} rerunOff={rerunOff?.(run.flowId)} />
       ) : (
       <div className="explorer-body">
         <div className="results-list">
-          <div className="results-toolbar">
-            <label className="radio">
-              <input type="radio" checked={!onlyFailed} onChange={() => setOnlyFailed(false)} />
+          <RadioGroup
+            value={onlyFailed ? "failed" : "all"}
+            onValueChange={(v) => setOnlyFailed(v === "failed")}
+            className="results-toolbar flex items-center gap-4"
+          >
+            <Label className="radio flex cursor-pointer items-center gap-1.5 text-xs font-normal text-foreground">
+              <RadioGroupItem value="all" id="flow-report-all" />
               All ({steps.length})
-            </label>
-            <label className="radio">
-              <input type="radio" checked={onlyFailed} onChange={() => setOnlyFailed(true)} />
+            </Label>
+            <Label className="radio flex cursor-pointer items-center gap-1.5 text-xs font-normal text-foreground">
+              <RadioGroupItem value="failed" id="flow-report-failed" />
               Failed ({steps.filter((s) => s.status === "failed").length})
-            </label>
-          </div>
+            </Label>
+          </RadioGroup>
           <div className="results-scroll">
-            <table className={`results flow-report-steps ${hasWhere ? "" : "no-where"}`}>
-              <thead>
-                <tr>
-                  <th className="col-n">#</th>
-                  <th className="col-step">Step</th>
-                  {hasWhere && <th className="col-where">Where</th>}
-                  <th className="col-result">Result</th>
-                  <th className="col-time">Time</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className={cn("results flow-report-steps text-xs", !hasWhere && "no-where")}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="col-n h-7 px-2.5">#</TableHead>
+                  <TableHead className="col-step h-7 px-2.5">Step</TableHead>
+                  {hasWhere && <TableHead className="col-where h-7 px-2.5">Where</TableHead>}
+                  <TableHead className="col-result h-7 px-2.5">Result</TableHead>
+                  <TableHead className="col-time h-7 px-2.5">Time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {shown.map((s) => (
-                  <tr key={s.index} className={selected === s.index ? "selected" : ""} onClick={() => setSelected(s.index)}>
-                    <td className="muted">{s.index + 1}</td>
-                    <td className="col-step">
+                  <TableRow
+                    key={s.index}
+                    data-state={selected === s.index ? "selected" : undefined}
+                    className={cn("cursor-pointer", selected === s.index && "selected")}
+                    onClick={() => setSelected(s.index)}
+                  >
+                    <TableCell className="muted px-2.5 py-1.5 tabular-nums">{s.index + 1}</TableCell>
+                    <TableCell className="col-step px-2.5 py-1.5">
                       <span className={`flow-step-mark st-${s.status}`}><Mark glyph={MARK[s.status]} /></span> {s.label}
                       <span className="muted small"> · {NODE_TYPE_LABELS[s.nodeType]}</span>
-                    </td>
-                    {hasWhere && <td className="muted small">{stepWhere(s)}</td>}
-                    <td className={s.status === "failed" ? "status bad" : s.status === "passed" ? "status ok" : "muted"}>{stepResultLabel(s)}</td>
-                    <td className="muted">{formatMs(s.durationMs)}</td>
-                  </tr>
+                    </TableCell>
+                    {hasWhere && <TableCell className="muted small px-2.5 py-1.5">{stepWhere(s)}</TableCell>}
+                    <TableCell className={cn("px-2.5 py-1.5", s.status === "failed" ? "status bad" : s.status === "passed" ? "status ok" : "muted")}>{stepResultLabel(s)}</TableCell>
+                    <TableCell className="muted px-2.5 py-1.5 tabular-nums">{formatMs(s.durationMs)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             {shown.length === 0 && <p className="muted small pad">No steps match.</p>}
           </div>
         </div>

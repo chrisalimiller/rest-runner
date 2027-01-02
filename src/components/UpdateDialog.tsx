@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Modal } from "./shell/Modal";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { keychainNote } from "../lib/secretsUi";
 import { isBrowserFallback } from "../lib/secretStore";
 import { SavedRunsSetting } from "./SavedRunsSetting";
@@ -21,9 +27,24 @@ import {
   getRequestTimeoutSeconds, getResponseLimit, isRequestTimeoutSeconds, setRequestTimeoutSeconds, setResponseLimit,
 } from "../lib/http";
 import "./updateDialog.css";
-import { CloseIcon } from "./shell/Icons";
 
 type SettingsPage = "general" | "shortcuts" | "about";
+
+/** Keeps an `onClose` prop on the root element returned by `UpdateDialog` (for `UpdateDialog.test.tsx`). */
+function SettingsDialogShell({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        aria-label="Settings"
+        className="modal update-modal flex h-[min(680px,88vh)] max-h-[88vh] w-[min(880px,94vw)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[880px]"
+      >
+        <DialogTitle className="sr-only">Settings</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Settings and About: updates are checked only when requested. */
 export function UpdateDialog({ onClose }: { onClose: () => void }) {
@@ -132,70 +153,88 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal label="Settings" onClose={close} className="update-modal">
-      <div className="modal-head">
-        <h3>Settings <span className="brand-beta">Beta</span></h3>
-        <button className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
-          <CloseIcon />
-        </button>
+    <SettingsDialogShell onClose={close}>
+      <div className="modal-head border-b border-border/70 px-5 py-3.5">
+        <h3 className="flex items-center gap-2 text-[15px] font-semibold">
+          Settings
+        </h3>
+        <Button type="button" variant="ghost" size="icon-sm" className="icon-btn" onClick={close} aria-label="Close" disabled={working}>
+          <X className="size-4" />
+        </Button>
       </div>
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label="Settings sections">
+        <nav className="settings-nav border-r border-[var(--border-hairline)] bg-[var(--bg)] p-2" aria-label="Settings sections">
           {([ ["general", "General"], ["shortcuts", "Keyboard shortcuts"], ["about", "About & updates"] ] as const).map(([id, label]) => (
-            <button key={id} type="button" className={page === id ? "selected" : ""} aria-current={page === id ? "page" : undefined} disabled={working} onClick={() => setPage(id)}>{label}</button>
+            <Button
+              key={id}
+              type="button"
+              variant={page === id ? "secondary" : "ghost"}
+              size="sm"
+              className={cn(
+                "h-auto w-full justify-start cursor-pointer rounded-md px-2.5 py-1.5 text-left text-[13px] font-normal transition-colors",
+                page === id ? "selected bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+              )}
+              aria-current={page === id ? "page" : undefined}
+              disabled={working}
+              onClick={() => setPage(id)}
+            >
+              {label}
+            </Button>
           ))}
         </nav>
-        <div className="update-body">
+        <div className="update-body p-5 pr-6 pb-12 scroll-pb-12">
           {page === "general" && <>
             <h4>General</h4>
             <section className="settings-block"><AppearanceControl /></section>
             <section className="settings-block"><DensityControl /></section>
             <section className="settings-block">
-              <div className="settings-row">
+              <div className="settings-row items-start">
                 <div className="settings-row-text">
-                  <label htmlFor="setting-confirm-prod" className="settings-row-label">Confirm production requests</label>
+                  <Label htmlFor="setting-confirm-prod" className="settings-row-label">Confirm production requests</Label>
                   <p id="confirm-prod-help" className="muted small">Ask before you start a send, rows, a suite, case, flow or tool action on an environment marked as production.</p>
                 </div>
-                <input id="setting-confirm-prod" type="checkbox" aria-describedby="confirm-prod-help" checked={confirmProd} onChange={(e) => { setConfirmProd(e.target.checked); saveConfirmProduction(e.target.checked); }} />
+                <Checkbox id="setting-confirm-prod" className="mt-0.5" aria-describedby="confirm-prod-help" checked={confirmProd} onCheckedChange={(c) => { const v = c === true; setConfirmProd(v); saveConfirmProduction(v); }} />
               </div>
             </section>
             <section className="settings-block">
-              <div className="settings-row">
+              <div className="settings-row items-start">
                 <div className="settings-row-text">
-                  <label htmlFor="setting-rainbow-brackets" className="settings-row-label">Rainbow brackets</label>
+                  <Label htmlFor="setting-rainbow-brackets" className="settings-row-label">Rainbow brackets</Label>
                   <p id="rainbow-brackets-help" className="muted small">Colour matching brackets by how deeply they are nested in request and response bodies, scripts, the cURL command and exported scripts. Unmatched brackets show red.</p>
                 </div>
-                <input id="setting-rainbow-brackets" type="checkbox" aria-describedby="rainbow-brackets-help" checked={rainbow} onChange={(e) => setRainbowBrackets(e.target.checked)} />
+                <Checkbox id="setting-rainbow-brackets" className="mt-0.5" aria-describedby="rainbow-brackets-help" checked={rainbow} onCheckedChange={(c) => setRainbowBrackets(c === true)} />
               </div>
             </section>
             <section className="settings-block">
-              <div className="settings-row">
+              <div className="settings-row items-start">
                 <div className="settings-row-text">
-                  <label htmlFor="setting-indent-rainbow" className="settings-row-label">Indent rainbow</label>
+                  <Label htmlFor="setting-indent-rainbow" className="settings-row-label">Indent rainbow</Label>
                   <p id="indent-rainbow-help" className="muted small">Tint each level of indentation with a faint band, so nesting is easy to follow in request and response bodies, scripts, the cURL command and exported scripts.</p>
                 </div>
-                <input id="setting-indent-rainbow" type="checkbox" aria-describedby="indent-rainbow-help" checked={indentRainbow} onChange={(e) => setIndentRainbow(e.target.checked)} />
+                <Checkbox id="setting-indent-rainbow" className="mt-0.5" aria-describedby="indent-rainbow-help" checked={indentRainbow} onCheckedChange={(c) => setIndentRainbow(c === true)} />
               </div>
             </section>
             <section className="settings-block">
               <div className="settings-row">
                 <div className="settings-row-text">
-                  <label htmlFor="setting-response-limit" className="settings-row-label">Response size limit (bytes)</label>
+                  <Label htmlFor="setting-response-limit" className="settings-row-label">Response size limit (bytes)</Label>
                   <p id="response-limit-help" className="muted small">Largest decoded response body a request may return, up to {MAX_RESPONSE_LIMIT.toLocaleString("en-US")}. Larger responses fail instead of being shown. Default: {DEFAULT_RESPONSE_LIMIT.toLocaleString("en-US")}.</p>
                   {limitError && <p id="response-limit-error" role="alert" className="update-error">{limitError}</p>}
                 </div>
-                <input id="setting-response-limit" ref={limitInput} type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby={limitError ? "response-limit-help response-limit-error" : "response-limit-help"}
+                <Input id="setting-response-limit" ref={limitInput} type="number" min={1} max={MAX_RESPONSE_LIMIT} step={1} value={limit} aria-invalid={limitError ? true : undefined} aria-describedby={limitError ? "response-limit-help response-limit-error" : "response-limit-help"}
+                  className="w-36 text-left tabular-nums"
                   onChange={(e) => { setLimit(e.target.value); setLimitError(""); }} onBlur={saveLimit} />
               </div>
             </section>
             <section className="settings-block">
               <div className="settings-row">
                 <div className="settings-row-text">
-                  <label htmlFor="setting-request-timeout" className="settings-row-label">Request time limit (seconds)</label>
+                  <Label htmlFor="setting-request-timeout" className="settings-row-label">Request time limit (seconds)</Label>
                   <p id="request-timeout-help" className="muted small">Time allowed after a request leaves the queue. Default {DEFAULT_REQUEST_TIMEOUT_SECONDS} (5 minutes). Enter 0 to turn off the limit.</p>
                   {timeoutError && <p id="request-timeout-error" role="alert" className="update-error">{timeoutError}</p>}
                 </div>
-                <input id="setting-request-timeout" ref={timeoutInput} type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby={timeoutError ? "request-timeout-help request-timeout-error" : "request-timeout-help"}
+                <Input id="setting-request-timeout" ref={timeoutInput} type="number" min={0} max={MAX_REQUEST_TIMEOUT_SECONDS} step={1} value={timeout} aria-invalid={timeoutError ? true : undefined} aria-describedby={timeoutError ? "request-timeout-help request-timeout-error" : "request-timeout-help"}
+                  className="w-36 text-left tabular-nums"
                   onChange={(e) => { setTimeoutText(e.target.value); setTimeoutError(""); }} onBlur={saveTimeout} />
               </div>
             </section>
@@ -209,10 +248,10 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
           </>}
         </div>
       </div>
-      <div className="update-foot">
-        {page === "about" ? <Actions state={state} supported={supported} onClose={close} onCheck={() => void check()} onInstall={onInstallClick} onConfirm={(info) => void install(info)} onBack={(info) => setState({ kind: "available", info })} /> : <button className="secondary" onClick={close}>Close</button>}
+      <div className="update-foot border-t border-border/70 px-5 py-3">
+        {page === "about" ? <Actions state={state} supported={supported} onClose={close} onCheck={() => void check()} onInstall={onInstallClick} onConfirm={(info) => void install(info)} onBack={(info) => setState({ kind: "available", info })} /> : <Button type="button" variant="secondary" size="sm" onClick={close}>Close</Button>}
       </div>
-    </Modal>
+    </SettingsDialogShell>
   );
 }
 
@@ -276,36 +315,36 @@ function Actions({ state, supported, onClose, onCheck, onInstall, onConfirm, onB
   if (state.kind === "confirm-stop") {
     return (
       <>
-        <button className="secondary" onClick={() => onBack(state.info)}>
+        <Button type="button" variant="secondary" size="sm" onClick={() => onBack(state.info)}>
           Cancel
-        </button>
-        <button className="primary" onClick={() => onConfirm(state.info)} autoFocus>
+        </Button>
+        <Button type="button" size="sm" onClick={() => onConfirm(state.info)} autoFocus>
           Stop the run and update
-        </button>
+        </Button>
       </>
     );
   }
   if (state.kind === "available") {
     return (
       <>
-        <button className="secondary" onClick={onClose}>
+        <Button type="button" variant="secondary" size="sm" onClick={onClose}>
           Not now
-        </button>
-        <button className="primary" onClick={() => onInstall(state.info)} autoFocus>
+        </Button>
+        <Button type="button" size="sm" onClick={() => onInstall(state.info)} autoFocus>
           Download and install
-        </button>
+        </Button>
       </>
     );
   }
   return (
     <>
-      <button className="secondary" onClick={onClose}>
+      <Button type="button" variant="secondary" size="sm" onClick={onClose}>
         Close
-      </button>
+      </Button>
       {supported && (
-        <button className="primary" onClick={onCheck} disabled={state.kind === "checking"}>
+        <Button type="button" size="sm" onClick={onCheck} disabled={state.kind === "checking"}>
           {state.kind === "error" ? "Try again" : "Check for updates"}
-        </button>
+        </Button>
       )}
     </>
   );

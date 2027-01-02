@@ -1,5 +1,12 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { ChevronDown, ChevronRight, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { Collapse } from "../Collapse";
 import { SecretStatusBanner, useSecretInputsDisabled } from "../shell/SecretStatusBanner";
 import { hasSecretVars } from "../../lib/secretsUi";
@@ -13,7 +20,6 @@ import { useVariables, type PanelVariablesApi } from "./VariablesContext";
 import { ExitAside } from "../ExitAside";
 import "./variables.css";
 import "../panelsSidebarMotion.css";
-import { CloseIcon, ChevronDownIcon, ChevronRightIcon } from "../shell/Icons";
 
 const PANEL_KEY = "rest-runner.variables-panel";
 
@@ -93,8 +99,8 @@ function InlineValue({ value, secret, label, onSave }: { value: string; secret: 
   };
   if (editing) {
     return (
-      <input
-        className="variables-input mono"
+      <Input
+        className="variables-input mono h-6 text-xs"
         autoFocus
         type={secret && !reveal ? "password" : "text"}
         aria-label={`Value of ${label}`}
@@ -112,9 +118,12 @@ function InlineValue({ value, secret, label, onSave }: { value: string; secret: 
     );
   }
   return (
-    <span className="variables-value-wrap">
-      <button
-        className="variables-value mono"
+    <span className="variables-value-wrap min-w-0 flex-1 gap-2">
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className="variables-value mono h-auto min-h-0 min-w-0 max-w-full flex-1 justify-start overflow-hidden px-1 py-0 text-left font-normal"
         title={waiting ? "Loading secret values from the keychain" : secret ? "Secret. Click to edit" : shown ? `${shown}\n\nClick to edit` : "Click to edit"}
         disabled={waiting}
         onClick={() => {
@@ -123,12 +132,14 @@ function InlineValue({ value, secret, label, onSave }: { value: string; secret: 
         }}
         aria-label={`Edit ${label}`}
       >
-        {reveal && secret ? value || <span className="muted">empty</span> : shown || <span className="muted">empty</span>}
-      </button>
+        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+          {reveal && secret ? value || <span className="muted">empty</span> : shown || <span className="muted">empty</span>}
+        </span>
+      </Button>
       {secret && (
-        <button className="link-btn small" onClick={() => setReveal((r) => !r)} aria-pressed={reveal} aria-label={`${reveal ? "Hide" : "Show"} ${label}`}>
+        <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => setReveal((r) => !r)} aria-pressed={reveal} aria-label={`${reveal ? "Hide" : "Show"} ${label}`}>
           {reveal ? "Hide" : "Show"}
-        </button>
+        </Button>
       )}
     </span>
   );
@@ -151,15 +162,15 @@ function MissingRow({ name, envName, onAdd }: { name: string; envName: string | 
         <code className="var-chip">{name}</code>
         <span className="warn small">no value</span>
         {!open && (
-          <button className="link-btn small" onClick={() => setOpen(true)}>
+          <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => setOpen(true)}>
             {envName ? `Add to ${envName}` : "Create Environment 1 and add"}
-          </button>
+          </Button>
         )}
       </div>
       {open && (
         <div className="variables-add">
-          <input
-            className="variables-input mono"
+          <Input
+            className="variables-input mono h-7 text-xs"
             autoFocus
             type={secret ? "password" : "text"}
             disabled={waiting}
@@ -175,12 +186,12 @@ function MissingRow({ name, envName, onAdd }: { name: string; envName: string | 
               }
             }}
           />
-          <label className="small">
-            <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Secret
-          </label>
-          <button className="link-btn small" onClick={submit}>
+          <Label className="small inline-flex cursor-pointer items-center gap-1.5 font-normal text-foreground">
+            <Checkbox checked={secret} onCheckedChange={(c) => setSecret(c === true)} /> Secret
+          </Label>
+          <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={submit}>
             Add
-          </button>
+          </Button>
         </div>
       )}
     </li>
@@ -210,20 +221,20 @@ function AddVariable({ envName, onAdd }: { envName: string; onAdd: (name: string
   };
   if (!open)
     return (
-      <button className="link-btn small variables-add-link" onClick={() => setOpen(true)}>
+      <Button type="button" variant="link" size="xs" className="link-btn small variables-add-link" onClick={() => setOpen(true)}>
         + Add variable
-      </button>
+      </Button>
     );
   return (
     <div className="variables-add">
-      <input className="variables-input mono" autoFocus placeholder="name" aria-label="Variable name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} />
-      <input className="variables-input mono" type={secret ? "password" : "text"} disabled={waiting} placeholder={`value in ${envName}`} aria-label="Variable value" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={keys} />
-      <label className="small">
-        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} /> Secret
-      </label>
-      <button className="link-btn small" onClick={submit} disabled={name.trim() === ""}>
+      <Input className="variables-input mono h-7 text-xs" autoFocus placeholder="name" aria-label="Variable name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={keys} />
+      <Input className="variables-input mono h-7 text-xs" type={secret ? "password" : "text"} disabled={waiting} placeholder={`value in ${envName}`} aria-label="Variable value" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={keys} />
+      <Label className="small inline-flex cursor-pointer items-center gap-1.5 font-normal text-foreground">
+        <Checkbox checked={secret} onCheckedChange={(c) => setSecret(c === true)} /> Secret
+      </Label>
+      <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={submit} disabled={name.trim() === ""}>
         Add
-      </button>
+      </Button>
     </div>
   );
 }
@@ -301,20 +312,20 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
         ) : (
           <span className="muted small">No environment</span>
         )}
-        <button className="icon-btn" onClick={onClose} aria-label="Close Variables" title="Close (Esc)">
-          <CloseIcon />
-        </button>
+        <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" onClick={onClose} aria-label="Close Variables" title="Close (Esc)">
+          <X className="size-3.5" />
+        </Button>
       </div>
       <div className="variables-panel-tools">
-        <div className="seg-toggle" role="group" aria-label="Which variables to list">
-          <button className={state.filter === "request" ? "on" : ""} aria-pressed={state.filter === "request"} onClick={() => onState({ filter: "request" })}>
+        <div className="seg-toggle inline-flex rounded-md border border-border bg-muted p-0.5" role="group" aria-label="Which variables to list">
+          <Button type="button" variant={state.filter === "request" ? "secondary" : "ghost"} size="xs" className={cn("h-6 border-0 shadow-none", state.filter === "request" && "on bg-popover text-foreground shadow-xs")} aria-pressed={state.filter === "request"} onClick={() => onState({ filter: "request" })}>
             {scope}
-          </button>
-          <button className={state.filter === "all" ? "on" : ""} aria-pressed={state.filter === "all"} onClick={() => onState({ filter: "all" })}>
+          </Button>
+          <Button type="button" variant={state.filter === "all" ? "secondary" : "ghost"} size="xs" className={cn("h-6 border-0 shadow-none", state.filter === "all" && "on bg-popover text-foreground shadow-xs")} aria-pressed={state.filter === "all"} onClick={() => onState({ filter: "all" })}>
             All
-          </button>
+          </Button>
         </div>
-        <input className="variables-input" placeholder="Filter by name" aria-label="Filter variables by name" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} />
+        <Input className="variables-input h-7 text-xs" placeholder="Filter by name" aria-label="Filter variables by name" value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} />
       </div>
 
       <div className="variables-panel-body">
@@ -323,7 +334,7 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
           <section>
             <div className="variables-head">
               <span className="section-title">Missing</span>
-              <span className="tag warn">{missing.length}</span>
+              <Badge variant="warning" className="tag warn px-1.5 py-0 text-[10px]">{missing.length}</Badge>
             </div>
             <ul className="variables-list">
               {missing.map((name) => (
@@ -355,9 +366,9 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
             <div className="variables-head">
               <span className="section-title">Script variables</span>
               {script.length > 0 && (
-                <button className="link-btn small" onClick={api.clearAllScript} title="Forget every variable scripts have set">
+                <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={api.clearAllScript} title="Forget every variable scripts have set">
                   Clear all
-                </button>
+                </Button>
               )}
             </div>
             {script.length === 0 ? (
@@ -370,9 +381,9 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
                     <InlineValue value={r.value} secret={false} label={r.name} onSave={(v) => api.setValue(r.name, { kind: "script", value: r.value }, v)} />
                     <span className="tag">
                       {r.hidesEnv ? "wins " : ""}
-                      <button className="link-btn small" onClick={() => api.clearScript(r.name)} aria-label={`Clear ${r.name}`}>
+                      <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => api.clearScript(r.name)} aria-label={`Clear ${r.name}`}>
                         Clear
-                      </button>
+                      </Button>
                     </span>
                   </li>
                 ))}
@@ -395,9 +406,9 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
 
         {others.length > 0 && (
           <section>
-            <button className="variables-fold" aria-expanded={state.othersOpen} onClick={() => onState({ othersOpen: !state.othersOpen })}>
-              {state.othersOpen ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />} Other environments ({others.length})
-            </button>
+            <Button type="button" variant="ghost" size="xs" className="variables-fold h-auto w-full justify-start gap-1 px-0 py-1 font-medium text-muted-foreground hover:text-foreground" aria-expanded={state.othersOpen} onClick={() => onState({ othersOpen: !state.othersOpen })}>
+              {state.othersOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />} Other environments ({others.length})
+            </Button>
             <Collapse open={state.othersOpen}>
               {others.map((g) => (
                 <div key={g.env.id} className="variables-other">
@@ -405,9 +416,9 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
                     <span className="small">
                       <EnvDot env={g.env} /> {g.env.name || "(unnamed)"}
                     </span>
-                    <button className="link-btn small" onClick={() => onSwitchEnvironment(g.env.id)}>
+                    <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => onSwitchEnvironment(g.env.id)}>
                       Switch to
-                    </button>
+                    </Button>
                   </div>
                   <EnvRows group={g} api={api} />
                 </div>
@@ -419,10 +430,10 @@ export function VariablesPanel({ used, inputs, scope, showScript = true, api: gi
         {nothing && activeEnv && state.filter === "request" && used.length === 0 && <p className="muted small">{scope} has no {"{{placeholders}}"}.</p>}
       </div>
 
-      <div className="variables-panel-foot">
-        <button className="link-btn small" onClick={() => onEditEnvironments()}>
+      <div className="variables-panel-foot flex items-center gap-2 border-t border-[var(--border-hairline)] px-3 py-2.5">
+        <Button type="button" variant="secondary" size="sm" onClick={() => onEditEnvironments()}>
           Edit environments…
-        </button>
+        </Button>
       </div>
     </ExitAside>,
     slot,

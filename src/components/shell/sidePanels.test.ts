@@ -40,8 +40,9 @@ describe("stacking", () => {
   // and every class an element carries along with either (quick open's own class).
   const pinned = rules.filter(([, body]) => /position:\s*fixed/.test(body) && /inset:\s*0\s*(;|$)/.test(body.trim())).flatMap(([selector]) => subject(selector));
   const classNames = files(".tsx").flatMap((tsx) => [...tsx.matchAll(/"([\w -]+)"/g)].map((m) => m[1].split(/\s+/)));
-  const backdrops = new Set([...pinned, ...classNames.flat().filter((c) => c.endsWith("-backdrop"))]);
-  for (const list of classNames) if (list.some((c) => backdrops.has(c))) list.forEach((c) => backdrops.add(c));
+  const seeds = new Set([...pinned, ...classNames.flat().filter((c) => c.endsWith("-backdrop"))]);
+  const backdrops = new Set(seeds);
+  for (const list of classNames) if (list.some((c) => seeds.has(c))) list.forEach((c) => backdrops.add(c));
   const dialogLayer = Math.max(...zFor("modal-backdrop"));
   const slot = Math.max(...zFor("side-panel-slot"));
 

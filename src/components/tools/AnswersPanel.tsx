@@ -21,6 +21,9 @@ import { suggestionsForCall } from "../../lib/tools/suggest";
 import type { SessionState } from "../../lib/tools/session";
 import type { Tool, ToolCall } from "../../lib/tools/types";
 import { inputsSummary, requestLine } from "../../lib/tools/view";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ValuePicker } from "../picker/ValuePicker";
 import { ChevronDownIcon, ChevronRightIcon, GripIcon, SearchIcon, TrashIcon } from "../shell/Icons";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
@@ -147,8 +150,9 @@ export function AnswersPanel({
         {hasResults && (
           <div className="answers-filter">
             <SearchIcon size={13} />
-            <input
+            <Input
               type="search"
+              className="h-7 border border-[#30363d] bg-[#010409] pr-2 text-xs shadow-none focus-visible:border-[#2f81f7] focus-visible:ring-0"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter fields"
@@ -161,9 +165,11 @@ export function AnswersPanel({
 
       <div className="answers-scroll">
         {!groups.ok && (
-          <p className="build-cycle tone-bad" role="alert">
-            {groups.message} Change where a value comes from, or this tool cannot be saved.
-          </p>
+          <Alert variant="destructive" className="build-cycle py-2 text-xs">
+            <p className="tone-bad col-span-2">
+              {groups.message} Change where a value comes from, or this tool cannot be saved.
+            </p>
+          </Alert>
         )}
 
         {tool.calls.length === 0 && (
@@ -201,10 +207,12 @@ export function AnswersPanel({
         ))}
 
         <div className="answers-footer">
-          <button
+          <Button
             ref={addBtn}
             type="button"
-            className="answers-add-req"
+            variant="outline"
+            size="sm"
+            className="answers-add-req w-full justify-start gap-1.5 border-dashed"
             aria-expanded={picking !== null}
             aria-haspopup="dialog"
             aria-controls={picking ? "add-request-flyout" : undefined}
@@ -212,10 +220,10 @@ export function AnswersPanel({
           >
             <span className="answers-plus" aria-hidden="true">+</span>
             <span>Add another request</span>
-          </button>
-          <button type="button" className="link-btn small answers-inputs-btn" onClick={onEditInputs}>
+          </Button>
+          <Button type="button" variant="link" size="xs" className="link-btn small answers-inputs-btn" onClick={onEditInputs}>
             Edit inputs{tool.inputs.length > 0 ? ` (${tool.inputs.length})` : ""}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -366,24 +374,28 @@ function CallAnswersSection({
   return (
     <section className={`answers-call ${inLoop ? "in-loop" : ""}`} aria-label={`Call: ${call.name || "(unnamed)"}`} data-call-id={call.id}>
       <div className="answers-call-head">
-        <button
+        <Button
           type="button"
-          className="answers-fold"
+          variant="ghost"
+          size="icon-xs"
+          className="answers-fold size-5 shrink-0"
           aria-expanded={!collapsed}
           aria-label={`${collapsed ? "Expand" : "Collapse"} ${call.name || "call"}`}
           onClick={() => setCollapsed((c) => !c)}
         >
           {collapsed ? <ChevronRightIcon size={11} /> : <ChevronDownIcon size={11} />}
-        </button>
+        </Button>
         {line && <span className={`method m-${line.method.toLowerCase()}`}>{line.method}</span>}
-        <button
+        <Button
           type="button"
-          className="answers-call-name"
+          variant="ghost"
+          size="xs"
+          className="answers-call-name h-auto min-w-0 flex-1 justify-start truncate px-1 py-0.5 text-left font-medium"
           title="Open call settings"
           onClick={() => onCallSettings(call.id)}
         >
           {call.name || "(unnamed)"}
-        </button>
+        </Button>
         {statusBadge}
         <OverflowMenu label={`Call actions: ${call.name || "call"}`} items={menuItems} />
       </div>
@@ -394,12 +406,12 @@ function CallAnswersSection({
             <div className="answers-state tone-bad small">
               <p>This request was deleted from the library. Choose another request or remove this call.</p>
               <div className="answers-state-actions">
-                <button type="button" className="secondary" onClick={() => onReplaceRequest(call.id)}>
+                <Button type="button" variant="secondary" size="xs" className="secondary" onClick={() => onReplaceRequest(call.id)}>
                   Choose request
-                </button>
-                <button type="button" className="link-btn small" onClick={() => onChange(removeCall(tool, call.id))}>
+                </Button>
+                <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => onChange(removeCall(tool, call.id))}>
                   Remove call
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -409,9 +421,9 @@ function CallAnswersSection({
               <p>Write call. Never sent while editing. Use an Action button to run it when using this tool.</p>
               {!tool.blocks.some((b) => b.type === "action" && b.callId === call.id) && (
                 <div className="answers-state-actions">
-                  <button type="button" className="secondary" onClick={() => onAddAction(call.id)}>
+                  <Button type="button" variant="secondary" size="xs" className="secondary" onClick={() => onAddAction(call.id)}>
                     Add Action button
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -430,13 +442,13 @@ function CallAnswersSection({
               <p className="tone-bad">{parsed.message}</p>
               <p className="muted">Check the request or inputs, then retry.</p>
               <div className="answers-state-actions">
-                <button type="button" className="secondary" disabled={state.running} onClick={() => onRetry(call.id)}>
+                <Button type="button" variant="secondary" size="xs" className="secondary" disabled={state.running} onClick={() => onRetry(call.id)}>
                   {retryAlone(call.id) ? "Retry" : "Run lookup again"}
-                </button>
+                </Button>
                 {def && (
-                  <button type="button" className="link-btn small" onClick={() => onOpenRequest(call.requestId)}>
+                  <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => onOpenRequest(call.requestId)}>
                     Open request
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -448,18 +460,18 @@ function CallAnswersSection({
               {parsed.media !== "empty" && (
                 <div className="answers-state-actions">
                   {parsed.media === "image" ? (
-                    <button type="button" className="secondary" onClick={() => onAddNonJson(call.id, "image")}>
+                    <Button type="button" variant="secondary" size="xs" className="secondary" onClick={() => onAddNonJson(call.id, "image")}>
                       Add Image block
-                    </button>
+                    </Button>
                   ) : (
                     <>
-                      <button type="button" className="secondary" onClick={() => onAddNonJson(call.id, "text")}>
+                      <Button type="button" variant="secondary" size="xs" className="secondary" onClick={() => onAddNonJson(call.id, "text")}>
                         Add Text block
-                      </button>
+                      </Button>
                       {(parsed.media === "cut" || parsed.media === "too-large") && (
-                        <button type="button" className="link-btn small" onClick={() => onAddNonJson(call.id, "json")}>
+                        <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => onAddNonJson(call.id, "json")}>
                           Add JSON block
-                        </button>
+                        </Button>
                       )}
                     </>
                   )}
@@ -473,9 +485,9 @@ function CallAnswersSection({
               {rawView && result?.response ? (
                 <div className="answers-raw-picker">
                   <div className="answers-view-row">
-                    <button type="button" className="link-btn small" onClick={() => setRawView(false)}>
+                    <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => setRawView(false)}>
                       Show field list
-                    </button>
+                    </Button>
                   </div>
                   <ValuePicker
                     answer={result.response}
@@ -493,9 +505,9 @@ function CallAnswersSection({
                     if (item.kind === "more") {
                       return (
                         <li key={`more:${item.parentPath}`} style={{ paddingLeft: item.depth * 14 }}>
-                          <button type="button" className="link-btn small answers-more" onClick={() => showMore(item.parentPath)}>
+                          <Button type="button" variant="link" size="xs" className="link-btn small answers-more" onClick={() => showMore(item.parentPath)}>
                             Show {Math.min(DEFAULT_VISIBLE_CHILDREN, item.remaining)} more ({item.remaining.toLocaleString("en-US")} remaining)
-                          </button>
+                          </Button>
                         </li>
                       );
                     }
@@ -512,9 +524,9 @@ function CallAnswersSection({
                   {visible.truncatedFilter && (
                     <li className="muted small answers-truncated">
                       <span role="status">Showing the first {matchLimit.toLocaleString("en-US")} matches.</span>{" "}
-                      <button type="button" className="link-btn small" onClick={() => setWider({ filter, limit: matchLimit + FILTER_MATCH_LIMIT })}>
+                      <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => setWider({ filter, limit: matchLimit + FILTER_MATCH_LIMIT })}>
                         Show more matches
-                      </button>
+                      </Button>
                     </li>
                   )}
                 </ul>
@@ -528,14 +540,16 @@ function CallAnswersSection({
                 <div key={`${ref.blockId}:${ref.fieldIndex}`} className="answers-missing-row small">
                   <code className="mono">{maskName(ref.path) === ref.path ? ref.path.replace(/^\$\.?/, "") : maskName(ref.path)}</code>
                   <span className="tone-warn">not in this answer</span>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     className="link-btn small"
                     aria-label={`Remove missing field ${maskName(ref.label)} from ${maskName(ref.blockTitle)}`}
                     onClick={() => onRemoveMissingField(ref)}
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -570,21 +584,25 @@ function FieldItemRow({
   return (
     <li className={`answers-field-li ${row.used ? "used" : ""}`} style={{ paddingLeft: row.depth * 14 }}>
       {row.expandable ? (
-        <button
+        <Button
           type="button"
-          className="answers-field-twisty"
+          variant="ghost"
+          size="icon-xs"
+          className="answers-field-twisty size-5 shrink-0"
           aria-expanded={row.expanded}
           aria-label={`${row.expanded ? "Collapse" : "Expand"} ${row.key}`}
           onClick={onToggleExpand}
         >
           {row.expanded ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />}
-        </button>
+        </Button>
       ) : (
         <span className="answers-field-twisty-gap" aria-hidden="true" />
       )}
-      <button
+      <Button
         type="button"
-        className={`answers-field-btn ${row.used ? "used" : ""}`}
+        variant="ghost"
+        size="xs"
+        className={`answers-field-btn h-auto min-w-0 flex-1 justify-start gap-1.5 rounded-[4px] px-1 py-0.5 text-left font-normal ${row.used ? "used" : ""}`}
         disabled={!row.pickable}
         draggable={row.pickable}
         data-answer-call={call.id}
@@ -611,7 +629,7 @@ function FieldItemRow({
         ) : (
           <code className={`answers-val mono kind-${row.kind}`}>{row.preview}</code>
         )}
-      </button>
+      </Button>
     </li>
   );
 }

@@ -2,6 +2,8 @@ import type { CompletionContext, CompletionResult } from "@codemirror/autocomple
 import { nextDiagnostic, openLintPanel } from "@codemirror/lint";
 import type { EditorView } from "@codemirror/view";
 import { useMemo, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { convertPostmanScript, findPostmanCalls } from "../../lib/postmanScripts";
 import { RR_COMPLETIONS, SNIPPETS } from "../../lib/testing/snippets";
 import { CodeEditor, type CodeIssue } from "../CodeEditor";
@@ -77,23 +79,23 @@ export function ScriptEditor({ phase, value, onChange, context = "case" }: Props
       <div className="script-main">
         <p className="muted small">{HELP[context][phase]}</p>
         {calls.length > 0 && (
-          <div className="postman-strip" role="status">
-            <span>
+          <Alert variant="warning" className="postman-strip flex flex-wrap items-center gap-2 py-2" role="status">
+            <AlertDescription className="text-xs">
               <b>Postman script.</b>{" "}
               {justConverted > 0
                 ? `Converted ${plural(justConverted, "call", "calls")}. ${manual === 1 ? "1 still needs a change by hand." : `${manual} still need changes by hand.`}`
                 : `${plural(calls.length, "pm.* call", "pm.* calls")}: ${fixable} can be converted, ${manual} ${manual === 1 ? "needs a change" : "need changes"} by hand.`}{" "}
               It will not run until these are converted.
-            </span>
+            </AlertDescription>
             {fixable > 0 && (
-              <button className="link-btn" onClick={convertAll}>
+              <Button variant="link" size="xs" className="link-btn text-xs" onClick={convertAll}>
                 Convert all
-              </button>
+              </Button>
             )}
-            <button className="link-btn" onClick={showFirst}>
+            <Button variant="link" size="xs" className="link-btn text-xs" onClick={showFirst}>
               Show first
-            </button>
-          </div>
+            </Button>
+          </Alert>
         )}
         <div className="code-editor-frame">
           <CodeEditor
@@ -113,11 +115,20 @@ export function ScriptEditor({ phase, value, onChange, context = "case" }: Props
         <div className="sidebar-title">
           <span>Snippets</span>
         </div>
-        {snippets.map((s) => (
-          <button key={s.label} className="link-btn" onClick={() => insert(s.code)} title={s.code}>
-            {s.label}
-          </button>
-        ))}
+        <div className="script-snippets-list flex flex-wrap gap-1.5">
+          {snippets.map((s) => (
+            <Button
+              key={s.label}
+              variant="outline"
+              size="xs"
+              className="h-auto rounded-md border-border/80 bg-secondary/40 px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+              onClick={() => insert(s.code)}
+              title={s.code}
+            >
+              {s.label}
+            </Button>
+          ))}
+        </div>
       </div>
     </div>
   );

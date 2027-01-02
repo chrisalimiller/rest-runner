@@ -19,6 +19,22 @@
 }
 
 /* Suite editor */
+.testing-mode .suite-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  min-width: 0;
+  border-bottom-color: var(--border-hairline);
+  min-height: calc(40px * var(--ui-scale, 1));
+}
+
+.testing-mode .suite-head .send,
+.testing-mode .suite-head .secondary {
+  flex: none;
+  white-space: nowrap;
+  height: calc(28px * var(--ui-scale, 1));
+  padding: 0 10px;
+}
+
 .suite-description {
   border-color: transparent;
   background: transparent;
@@ -196,8 +212,10 @@ ol.cases li.active .case-actions {
 
 .case-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
 .case-config {
@@ -235,14 +253,31 @@ ol.cases li.active .case-actions {
 .script-main .code-editor-frame {
   flex: 1;
   min-height: 120px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+.script-main .code-editor-frame .cm-editor {
+  background-color: var(--bg) !important;
+}
+
+.script-main .code-editor-frame .cm-gutters {
+  background-color: var(--bg) !important;
 }
 
 .script-snippets {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
   overflow: auto;
+}
+
+.script-snippets-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .script-snippets .link-btn {
@@ -261,7 +296,36 @@ ol.cases li.active .case-actions {
 }
 
 .assertion-table td {
-  vertical-align: middle;
+  vertical-align: top;
+}
+
+.assertion-table tbody td.kv-check,
+.assertion-table tbody td.kv-del {
+  padding-top: calc(8px + (32px * var(--ui-scale) - 18px) / 2);
+}
+
+.assertion-table tbody td.last-result {
+  padding-top: calc(8px + (32px * var(--ui-scale) - 18px) / 2);
+}
+
+.assertion-table .last-result-inline {
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+.testing-mode .case-request-url {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.testing-mode .case-failure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.testing-mode .case-failure svg {
+  flex-shrink: 0;
 }
 
 .assertion-table select,
@@ -462,6 +526,12 @@ ul.checks li.bad .check-message {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
+}
+
+@media (max-width: 720px) {
+  .mode-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .mode-option {
@@ -726,10 +796,6 @@ table.results tr.failed td:first-child {
     gap: 8px;
   }
 
-  .testing-mode .case-tabs button {
-    height: calc(28px * var(--ui-scale));
-  }
-
   .testing-mode .table-scroll .kv th {
     padding: 4px 9px;
   }
@@ -737,6 +803,12 @@ table.results tr.failed td:first-child {
   .testing-mode .assertion-table select,
   .testing-mode .assertion-table input:not([type="checkbox"]) {
     height: calc(28px * var(--ui-scale));
+  }
+
+  .testing-mode .assertion-table tbody td.kv-check,
+  .testing-mode .assertion-table tbody td.kv-del,
+  .testing-mode .assertion-table tbody td.last-result {
+    padding-top: calc(8px + (28px * var(--ui-scale) - 18px) / 2);
   }
 
   .testing-mode .assertion-add {
@@ -917,7 +989,7 @@ table.results.test-results .url-cell,
 .last-run .failure-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: 3px;
 }
 
 .failure-group .failure-reason {
@@ -930,9 +1002,9 @@ table.results.test-results .url-cell,
 }
 
 .failure-group .failure-count {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
 }
 

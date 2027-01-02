@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { PickableRequest } from "../../lib/testing/requestSources";
+import { Button } from "@/components/ui/button";
 import { AddRequestFlyout } from "./AddRequestFlyout";
 import "./starterViews.css";
 
@@ -10,9 +11,11 @@ export function StartFromRequest({ onPick }: { onPick: (r: PickableRequest) => v
   const button = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button
+      <Button
         ref={button}
         type="button"
+        variant="secondary"
+        size="sm"
         className="secondary start-from-request"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
@@ -21,7 +24,7 @@ export function StartFromRequest({ onPick }: { onPick: (r: PickableRequest) => v
         title="Pick a saved request: its tool gets an input for each value the environment lacks"
       >
         Start from a request
-      </button>
+      </Button>
       {open && (
         <AddRequestFlyout
           anchor={button}

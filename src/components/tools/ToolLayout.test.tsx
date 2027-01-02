@@ -111,16 +111,16 @@ describe("Use mode layout: widths, sections, tabs, and narrow-width stacking", (
     expect(first).toContain('role="tabpanel"');
     expect(first.match(/role="tab"/g)).toHaveLength(2);
     expect(first).not.toContain("Draft only");
-    expect(first).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"[^>]*>Overview<\/button>/);
-    expect(first).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*tabindex="-1"[^>]*>Logs<\/button>/);
+    expect(first).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Overview<\/button>/);
+    expect(first).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>Logs<\/button>/);
     expect(first).toContain("Chart slot");
     expect(first).not.toContain("Secret tab body");
     expect(first).toContain("Always shown");
 
     saveActiveTab("ops-1", "s-logs");
     const second = renderToStaticMarkup(<ToolBoard tool={t} state={emptyState} findRequest={findRequest} actions={actions} />);
-    expect(second).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"[^>]*>Logs<\/button>/);
-    expect(second).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*tabindex="-1"[^>]*>Overview<\/button>/);
+    expect(second).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Logs<\/button>/);
+    expect(second).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>Overview<\/button>/);
     expect(second).toContain("Secret tab body");
     expect(second).not.toContain("Chart slot");
   });

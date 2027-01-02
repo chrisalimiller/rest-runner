@@ -110,6 +110,7 @@ const editorTheme = EditorView.theme(
   {
     "&": { height: "100%", backgroundColor: "var(--bg-inset)", color: "var(--text)", fontSize: "var(--fs-sm)" },
     ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.55", overflow: "auto" },
+    ".cm-gutters": { backgroundColor: "var(--bg)", color: "var(--faint)", border: "0" },
     ".cm-content": { padding: "8px 0", caretColor: "var(--accent-fg)" },
     ".cm-line": { padding: "0 12px" },
     "&.cm-focused": { outline: "none" },
@@ -594,5 +595,5 @@ export function CodeEditor({
     view.current?.dispatch({ effects: indentCompartment.current.reconfigure(indentOn ? indentRainbowBands() : []) });
   }, [indentOn]);
 
-  return <div ref={host} className={`code-editor ${readOnly ? "readonly" : ""} ${lineNumbers ? "with-lines" : ""}`} />;
+  return <div ref={host} className={`code-editor rs-editor bg-card text-foreground ${readOnly ? "readonly" : ""} ${lineNumbers ? "with-lines" : ""}`} />;
 }

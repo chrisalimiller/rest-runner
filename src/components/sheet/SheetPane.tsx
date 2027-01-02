@@ -1,4 +1,10 @@
+import { AlertCircle, ChevronDown, Redo2, Undo2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { BatchOptions } from "../../lib/batch";
 import { classifyPlaceholders } from "../../lib/batchContext";
 import { captureColumns, checkCaptureLabel, compileCaptureRules, displayLabels, evaluateCaptures, MAX_CAPTURE_RULES, newCaptureRule, parseSample, type CaptureRule } from "../../lib/capture";
@@ -35,8 +41,6 @@ import { WithPlaceholders } from "../request/RequestEditor";
 import { SendButton } from "../request/SendButton";
 import { ScriptExportPanel } from "../ScriptExportPanel";
 import { ConfirmProductionDialog, preventRepeatedButtonActivation } from "../shell/ConfirmProductionDialog";
-import { AlertIcon, ChevronDownIcon, CloseIcon, RedoIcon, UndoIcon } from "../shell/Icons";
-import { Modal } from "../shell/Modal";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { useItemState } from "../useItemState";
 import { useRun } from "../useRuns";
@@ -91,27 +95,28 @@ export function SheetPane(props: Props) {
       <div className="rs-state" role={state.at === "failed" ? "alert" : "status"}>
         {state.at === "failed" ? (
           <>
-            <p className="rs-problem">
-              <AlertIcon size={14} /> {state.reason}
-            </p>
+            <Alert variant="destructive" className="rs-problem max-w-md py-2 text-xs">
+              <AlertCircle className="size-3.5" />
+              <AlertDescription>{state.reason}</AlertDescription>
+            </Alert>
             <p className="muted">Nothing was changed or deleted.</p>
-            <button className="secondary" onClick={() => void openSheet(def.id).catch(() => {})}>
+            <Button variant="secondary" size="sm" onClick={() => void openSheet(def.id).catch(() => {})}>
               Try again
-            </button>
+            </Button>
           </>
         ) : state.at === "none" ? (
           <>
             <p>{refused!.reason}</p>
-            <button className="secondary" onClick={refused!.go}>
+            <Button variant="secondary" size="sm" onClick={refused!.go}>
               {refused!.label}
-            </button>
+            </Button>
           </>
         ) : (
           <p className="muted">Reading {state.rows ? many(state.rows) : "the rows"}…</p>
         )}
-        <button className="link-btn" onClick={props.onEditRequest}>
+        <Button variant="link" size="xs" className="link-btn h-auto p-0" onClick={props.onEditRequest}>
           Edit request
-        </button>
+        </Button>
       </div>
       {file.view}
     </main>
@@ -501,9 +506,9 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
         {crumb}
         <span className="rs-edit-request">
           <span className="muted">Params, auth, headers and scripts</span>{" "}
-          <button type="button" className="link-btn" onClick={onEditRequest}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={onEditRequest}>
             Edit request
-          </button>
+          </Button>
         </span>
       </div>
       <div className="rs-line">
@@ -530,15 +535,17 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
         {pickedRows.length > 0 ? (
           <>
             <strong>{many(pickedRows.length)} selected</strong>
-            <button type="button" className="link-btn" aria-disabled={selectionWaits !== null} title={selectionWaits ?? undefined} onClick={once(() => selectionWaits === null && send(pickedRows))}>
+            <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" aria-disabled={selectionWaits !== null} title={selectionWaits ?? undefined} onClick={once(() => selectionWaits === null && send(pickedRows))}>
               Send {many(pickedReady)}
-            </button>
-            <button type="button" className="link-btn" onClick={() => (edit((s) => addRows(s, pickedRows.map(() => []), pickedRows[0])), grid.current?.focus())}>
+            </Button>
+            <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => (edit((s) => addRows(s, pickedRows.map(() => []), pickedRows[0])), grid.current?.focus())}>
               Insert {many(pickedRows.length)} above
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="link-btn danger"
+              variant="link"
+              size="xs"
+              className="link-btn danger h-auto p-0 text-destructive"
               onClick={() => {
                 if (!edit((s) => deleteRows(s, pickedRows))) return;
                 setPicked(new Set());
@@ -547,10 +554,10 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
               }}
             >
               Delete {many(pickedRows.length)}
-            </button>
-            <button type="button" className="link-btn" onClick={() => (setPicked(new Set()), grid.current?.focus())}>
+            </Button>
+            <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => (setPicked(new Set()), grid.current?.focus())}>
               Clear
-            </button>
+            </Button>
           </>
         ) : (
           <>
@@ -570,31 +577,35 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
             {live && liveFailed > 0 && <span className="rs-failed">{count(liveFailed)} failed</span>}
             {otherEnv && !live && <span className="muted rs-env">sent to {otherEnv}</span>}
             {!live && failedReady > 0 && (
-              <button type="button" className="link-btn rs-again" aria-disabled={waits !== null} title={waits ?? "Sends the failed rows with the request and the values as they are now"} onClick={once(() => waits === null && send("failed"))}>
+              <Button type="button" variant="link" size="xs" className="link-btn rs-again h-auto p-0" aria-disabled={waits !== null} title={waits ?? "Sends the failed rows with the request and the values as they are now"} onClick={once(() => waits === null && send("failed"))}>
                 Send {count(failedReady)} failed {failedReady === 1 ? "row" : "rows"} again
-              </button>
+              </Button>
             )}
             {!live && counts.failed.length > view.failedOpen.size && failedClosed > 0 && (
-              <button type="button" className="link-btn" onClick={() => show(({ opened }) => ({ opened: new Set([...opened, ...counts.failed]) }))}>
+              <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => show(({ opened }) => ({ opened: new Set([...opened, ...counts.failed]) }))}>
                 Open all {count(counts.failed.length)}
-              </button>
+              </Button>
             )}
             {!live && by && ids.length > 0 && ids.length < total && (
-              <button type="button" className="link-btn" aria-disabled={shownWaits !== null} title={shownWaits ?? undefined} onClick={once(() => shownWaits === null && send(ids))}>
+              <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" aria-disabled={shownWaits !== null} title={shownWaits ?? undefined} onClick={once(() => shownWaits === null && send(ids))}>
                 {shownReady === ids.length ? `Send the ${many(shownReady)} shown` : `Send ${many(shownReady)}`}
-              </button>
+              </Button>
             )}
           </>
         )}
-        <span className="rs-gap" />
-        <button type="button" className="icon-btn" aria-label="Undo" title="Undo (Ctrl Z)" disabled={state.at !== "open" || !state.canUndo} onClick={() => undoSheet(id)}>
-          <UndoIcon size={14} />
-        </button>
-        <button type="button" className="icon-btn" aria-label="Redo" title="Redo (Ctrl Y)" disabled={state.at !== "open" || !state.canRedo} onClick={() => redoSheet(id)}>
-          <RedoIcon size={14} />
-        </button>
-        <OverflowMenu items={shows} label={`Show: ${showing}`} disabled={total === 0} triggerClass="secondary rs-menu-button" trigger={<>Show: {showing} <ChevronDownIcon size={11} /></>} />
-        <OverflowMenu items={exports} label="Export" triggerClass="secondary rs-menu-button" trigger={<>Export <ChevronDownIcon size={11} /></>} />
+        <div className="rs-toolbar-actions">
+          <div className="rs-undo-group" role="group" aria-label="Edit history">
+            <Button type="button" variant="ghost" size="icon-xs" className="rs-tools-icon shrink-0" aria-label="Undo" title="Undo (Ctrl Z)" disabled={state.at !== "open" || !state.canUndo} onClick={() => undoSheet(id)}>
+              <Undo2 className="size-3.5" />
+            </Button>
+            <Button type="button" variant="ghost" size="icon-xs" className="rs-tools-icon shrink-0" aria-label="Redo" title="Redo (Ctrl Y)" disabled={state.at !== "open" || !state.canRedo} onClick={() => redoSheet(id)}>
+              <Redo2 className="size-3.5" />
+            </Button>
+          </div>
+          <span className="rs-toolbar-sep" aria-hidden="true" />
+          <OverflowMenu items={shows} label={`Show: ${showing}`} disabled={total === 0} triggerClass="rs-menu-button w-auto shrink-0" trigger={<>Show: {showing} <ChevronDown className="size-3 opacity-70" /></>} />
+          <OverflowMenu items={exports} label="Export" triggerClass="rs-menu-button w-auto shrink-0" trigger={<>Export <ChevronDown className="size-3 opacity-70" /></>} />
+        </div>
       </div>
 
       {(filtered.length > 0 || sort) && (
@@ -602,39 +613,53 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
           {filtered.map((name) => {
             const values = few.get(name);
             const set = (value: string) => show(({ filters: f }) => ({ filters: { ...f, columns: { ...f.columns, [name]: value } } }));
-            const shared = { "aria-label": `Filter ${labelOf(name)}`, value: filters.columns[name] ?? "", autoFocus: focusFilter === name };
             return (
-              <span key={name} className="rs-filter">
+              <span key={name} className="rs-filter flex items-center gap-1.5">
                 <span className="mono">{labelOf(name)}</span>
                 {values ? (
-                  <select {...shared} onChange={(e) => set(e.target.value)}>
-                    <option value="">any value</option>
-                    {values.filter((v) => v !== "").map((v) => (
-                      <option key={v} value={v}>
-                        {mask(v)}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={(filters.columns[name] ?? "") || "__any__"} onValueChange={(v) => set(v === "__any__" ? "" : v)}>
+                    <SelectTrigger size="sm" className="h-6 min-w-[100px] text-xs" aria-label={`Filter ${labelOf(name)}`}>
+                      <SelectValue placeholder="any value" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__any__">any value</SelectItem>
+                      {values.filter((v) => v !== "").map((v) => (
+                        <SelectItem key={v} value={v}>
+                          {mask(v)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
-                  <input {...shared} type="text" placeholder="contains…" onChange={(e) => set(e.target.value)} />
+                  <Input
+                    aria-label={`Filter ${labelOf(name)}`}
+                    value={filters.columns[name] ?? ""}
+                    autoFocus={focusFilter === name}
+                    className="h-6 w-36 text-xs"
+                    type="text"
+                    placeholder="contains…"
+                    onChange={(e) => set(e.target.value)}
+                  />
                 )}
-                <button
+                <Button
                   type="button"
-                  className="icon-btn"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-5"
                   aria-label={`Remove the filter on ${labelOf(name)}`}
                   onClick={() => {
                     show(({ filters: f, filtered: list }) => ({ filtered: list.filter((n) => n !== name), filters: { ...f, columns: Object.fromEntries(Object.entries(f.columns).filter(([n]) => n !== name)) } }));
                     grid.current?.focus();
                   }}
                 >
-                  <CloseIcon size={11} />
-                </button>
+                  <X className="size-3" />
+                </Button>
               </span>
             );
           })}
-          <button type="button" className="link-btn" title="Looks at every row again. Rows do not leave or move while you type in them." onClick={() => show(({ again }) => ({ again: again + 1 }))}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" title="Looks at every row again. Rows do not leave or move while you type in them." onClick={() => show(({ again }) => ({ again: again + 1 }))}>
             Apply again
-          </button>
+          </Button>
         </div>
       )}
 
@@ -722,9 +747,9 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
 
       <footer className="rs-foot">
         <span>{optionsText(sheet.options)}</span>
-        <button type="button" className="link-btn" onClick={() => setDialog("options")} aria-label="Change how rows are sent">
+        <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => setDialog("options")} aria-label="Change how rows are sent">
           Change
-        </button>
+        </Button>
         <span className="rs-gap" />
         <span className="rs-keys muted">Enter edits a cell · Esc, then Tab leaves the rows</span>
       </footer>
@@ -735,27 +760,34 @@ function Rows({ def, environment, envVars, scriptVars, onScreen, crumb, file, ow
       {file.view}
       {dialog === "options" && <OptionsDialog options={sheet.options} captures={sheet.captures} loadSample={loadSample} onDone={changeSettings} onClose={() => setDialog(null)} />}
       {dialog === "script" && (
-        <Modal label="Script" onClose={() => setDialog(null)} className="rs-script">
-          <div className="dialog-body">
-            <h3>Send the rows with a script</h3>
+        <Dialog open onOpenChange={(open) => !open && setDialog(null)}>
+          <DialogContent className="rs-script max-w-2xl sm:max-w-2xl border-border bg-popover p-5">
+            <DialogHeader>
+              <DialogTitle>Send the rows with a script</DialogTitle>
+            </DialogHeader>
             <ScriptExportPanel input={script} />
-            <div className="dialog-actions">
-              <button className="secondary" onClick={() => setDialog(null)}>
+            <DialogFooter>
+              <Button variant="secondary" size="sm" onClick={() => setDialog(null)}>
                 Close
-              </button>
-            </div>
-          </div>
-        </Modal>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {dialog && typeof dialog === "object" && (
-        <Modal label={`Row ${dialog.row.index + 1}`} onClose={() => setDialog(null)} className="rs-detail">
-          <CallDetail entry={dialog.row} answer={(response) => <ValuePicker answer={response} use={{ use: "column", add: forPicks.add }} mask={mask} blocked={forPicks.blocked} named={forPicks.named} />} />
-          <div className="dialog-actions">
-            <button className="secondary" onClick={() => setDialog(null)}>
-              Close
-            </button>
-          </div>
-        </Modal>
+        <Dialog open onOpenChange={(open) => !open && setDialog(null)}>
+          <DialogContent className="rs-detail max-w-3xl sm:max-w-3xl border-border bg-popover p-5">
+            <DialogHeader>
+              <DialogTitle>{`Row ${dialog.row.index + 1}`}</DialogTitle>
+            </DialogHeader>
+            <CallDetail entry={dialog.row} answer={(response) => <ValuePicker answer={response} use={{ use: "column", add: forPicks.add }} mask={mask} blocked={forPicks.blocked} named={forPicks.named} />} />
+            <DialogFooter>
+              <Button variant="secondary" size="sm" onClick={() => setDialog(null)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {sameTarget && ask && (
         <ConfirmProductionDialog
@@ -777,19 +809,19 @@ const Notices = ({ children }: { children: ReactNode }) => <div className="rs-no
 
 export function Notice({ children, alert, action, onClose }: { children: ReactNode; alert?: boolean; action?: { label: string; go: () => void }; onClose?: () => void }) {
   return (
-    <div className={`rs-notice${alert ? " bad" : ""}`} role={alert ? "alert" : undefined}>
-      <AlertIcon size={13} />
-      <span>{children}</span>
+    <Alert variant={alert ? "destructive" : "default"} className={`rs-notice flex items-center gap-2 py-1.5 text-xs${alert ? " bad" : ""}`} role={alert ? "alert" : undefined}>
+      <AlertCircle className="size-3.5 shrink-0" />
+      <AlertDescription className="flex-1 text-xs">{children}</AlertDescription>
       {action && (
-        <button type="button" className="link-btn" onClick={action.go}>
+        <Button type="button" variant="link" size="xs" className="link-btn h-auto shrink-0 p-0" onClick={action.go}>
           {action.label}
-        </button>
+        </Button>
       )}
       {onClose && (
-        <button type="button" className="icon-btn" aria-label="Dismiss" title="Dismiss" onClick={onClose}>
-          <CloseIcon size={11} />
-        </button>
+        <Button type="button" variant="ghost" size="icon-xs" className="size-5 shrink-0" aria-label="Dismiss" title="Dismiss" onClick={onClose}>
+          <X className="size-3" />
+        </Button>
       )}
-    </div>
+    </Alert>
   );
 }

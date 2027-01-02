@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { EyeIcon, EyeOffIcon } from "./Icons";
 import "../dlg.css";
 
@@ -17,8 +19,20 @@ export function RevealButton({ shown, onToggle, subject }: Props) {
   const action = shown ? "Hide value" : "Show value";
   const label = subject ? `${action} of ${subject}` : action;
   return (
-    <button type="button" className={`reveal-btn${shown ? " on" : ""}`} onClick={onToggle} aria-pressed={shown} aria-label={label} title={action}>
+    <Button
+      type="button"
+      variant="outline"
+      size="icon-xs"
+      className={cn(
+        "reveal-btn h-6 w-[26px] border-border text-muted-foreground hover:text-foreground",
+        shown && "on border-border/90 bg-accent text-foreground",
+      )}
+      onClick={onToggle}
+      aria-pressed={shown}
+      aria-label={label}
+      title={action}
+    >
       {shown ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
-    </button>
+    </Button>
   );
 }

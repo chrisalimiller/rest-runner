@@ -46,7 +46,16 @@ import { ConfirmProductionDialog } from "../shell/ConfirmProductionDialog";
 import type { HistoryEntry, RequestDef } from "../../lib/types";
 import { nextResponseHidden, tabRowNeededWidth, unfoldedRequestWidth } from "../../lib/responseFold";
 import { DotIcon } from "../shell/Icons";
-import { Modal } from "../shell/Modal";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import type { Requests } from "./useRequests";
 import { rowKey, rowsAbove } from "../../lib/library/libraryTree";
@@ -293,13 +302,13 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
   const sends = earlierSends(requestSends, runs, def);
   const paneTabs = (showSelection: boolean) => (
     <>
-      <button role="tab" aria-selected={showSelection} className={showSelection ? "on" : ""} onClick={() => setPane("response")}>
+      <TabsTrigger value="response" className={showSelection ? "on" : undefined}>
         Response
-      </button>
-      <button role="tab" aria-selected={false} onClick={openRows} title="Send this request once for each row">
+      </TabsTrigger>
+      <TabsTrigger value="rows" title="Send this request once for each row">
         {rowsRunning && <span className="pulse-dot" aria-label="Running" />}
         Rows{rowCount ? ` ${rowCount.toLocaleString("en-US")}` : ""}
-      </button>
+      </TabsTrigger>
     </>
   );
   const compactShowingRequest = compactPane === "request";
@@ -388,12 +397,24 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
       )}
       {!rowsShown && openRun === null && (
         <div className={`compact-pane-switch ${responseHidden ? "can-reveal" : ""}`}>
-          <div className="segmented" role="tablist" aria-label="Request and results">
-            <button role="tab" aria-selected={compactShowingRequest} className={compactShowingRequest ? "on" : ""} onClick={() => showRequest(tabId)}>
-              Request
-            </button>
-            {paneTabs(!compactShowingRequest)}
-          </div>
+          <Tabs
+            variant="segmented"
+            size="md"
+            value={compactShowingRequest ? "request" : "response"}
+            onValueChange={(v) => {
+              if (v === "request") showRequest(tabId);
+              else if (v === "response") setPane("response");
+              else if (v === "rows") openRows();
+            }}
+            className="gap-0"
+          >
+            <TabsList aria-label="Request and results">
+              <TabsTrigger value="request" className={compactShowingRequest ? "on" : undefined}>
+                Request
+              </TabsTrigger>
+              {paneTabs(!compactShowingRequest)}
+            </TabsList>
+          </Tabs>
         </div>
       )}
       <div
@@ -462,9 +483,20 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
 
         <section className="response-col" id="response-panel" aria-label="Response">
           <div className="pane-switch">
-            <div className="segmented" role="tablist" aria-label="Response or rows">
-              {paneTabs(true)}
-            </div>
+            <Tabs
+              variant="segmented"
+              size="md"
+              value="response"
+              onValueChange={(v) => {
+                if (v === "response") setPane("response");
+                else if (v === "rows") openRows();
+              }}
+              className="gap-0"
+            >
+              <TabsList aria-label="Response or rows">
+                {paneTabs(true)}
+              </TabsList>
+            </Tabs>
           </div>
           <div className="response-main">
             <ResponsePane
@@ -520,7 +552,21 @@ export function RequestPane({ requests, tab, active, onScreen, onOpenVariables }
         />
       )}
       {!rowsShown && file.view}
-      {!rowsShown && file.notes.length > 0 && <Modal label="Rows" onClose={file.clearNotes} className="small-modal"><div className="dialog-body"><p>{file.notes.map((n) => n.text).join(" ")}</p><div className="dialog-actions"><button className="secondary" autoFocus onClick={file.clearNotes}>Close</button></div></div></Modal>}
+      {!rowsShown && file.notes.length > 0 && (
+        <Dialog open onOpenChange={(open) => !open && file.clearNotes()}>
+          <DialogContent className="sm:max-w-[420px]" aria-label="Rows">
+            <DialogHeader>
+              <DialogTitle>Rows</DialogTitle>
+              <DialogDescription>{file.notes.map((n) => n.text).join(" ")}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="secondary" autoFocus onClick={file.clearNotes}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

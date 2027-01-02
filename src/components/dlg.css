@@ -3,7 +3,9 @@
 
 .dlg-modal {
   width: min(1040px, 94vw);
-  height: min(700px, 90vh);
+  height: auto;
+  min-height: min(440px, 84vh);
+  max-height: min(640px, 84vh);
   min-width: 0;
   overflow: hidden;
 }
@@ -38,8 +40,8 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 10px;
-  border-right: 1px solid var(--border-muted);
-  background: var(--bg-soft);
+  border-right: 1px solid var(--border-hairline, var(--border-muted));
+  background: var(--bg);
   overflow: hidden;
 }
 
@@ -157,7 +159,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 18px 20px 24px;
   overflow: auto;
 }
 
@@ -167,7 +169,7 @@
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  border-top: 1px solid var(--border-muted);
+  border-top: 1px solid var(--border-hairline, var(--border-muted));
 }
 
 .dlg-foot .spacer {
@@ -186,7 +188,7 @@
 }
 
 .dlg-section + .dlg-section {
-  border-top: 1px solid var(--border-muted);
+  border-top: 1px solid var(--border-hairline, var(--border-muted));
   padding-top: 14px;
 }
 
@@ -375,8 +377,8 @@
   min-width: 0;
   overflow: auto;
   border: 0;
-  border-top: 1px solid var(--border-muted);
-  border-bottom: 1px solid var(--border-muted);
+  border-top: 1px solid var(--border-hairline, var(--border-muted));
+  border-bottom: 1px solid var(--border-hairline, var(--border-muted));
   border-radius: 0;
   background: transparent;
 }

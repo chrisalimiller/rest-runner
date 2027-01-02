@@ -1,0 +1,272 @@
+/*
+ * Tailwind CSS v4 + shadcn/ui foundation with Linear-inspired tokens.
+ *
+ * Layer order:
+ * 1. theme     - Tailwind theme tokens
+ * 2. base      - Tailwind Preflight resets
+ * 3. legacy    - Existing styles.css / testing.css / layout.css / motion.css
+ *                (beats Preflight so unmigrated UI keeps its exact appearance)
+ * 4. components - Optional component layer
+ * 5. utilities - Tailwind utility classes (beats legacy element resets like
+ *                `button { ... }` and `input { ... }` so shadcn/ui primitives win)
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import "tailwindcss";
+@import "./styles.css" layer(legacy);
+@import "./components/testing/testing.css" layer(legacy);
+@import "./layout.css" layer(legacy);
+@import "./motion.css" layer(legacy);
+
+@custom-variant dark (&:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *));
+
+/* Dark theme (default) */
+:root {
+  --background: #0d1117;
+  --foreground: #e6edf3;
+  --card: #161b22;
+  --card-foreground: #e6edf3;
+  --popover: #161b22;
+  --popover-foreground: #e6edf3;
+  --ui-primary: #2f81f7;
+  --primary-foreground: #ffffff;
+  --secondary: #21262d;
+  --secondary-foreground: #e6edf3;
+  --ui-muted: #1b212a;
+  --muted-foreground: #8b949e;
+  --ui-accent: #21262d;
+  --accent-foreground: #e6edf3;
+  --destructive: #da3633;
+  --destructive-foreground: #ffffff;
+  --border: #30363d;
+  --input: #30363d;
+  --ring: #4493f8;
+  --radius: 0.375rem;
+
+  /* Semantic tokens */
+  --success: #3fb950;
+  --success-subtle: rgba(63, 185, 80, 0.14);
+  --warning: #d29922;
+  --warning-subtle: rgba(210, 153, 34, 0.14);
+  --info: #58a6ff;
+  --info-subtle: rgba(88, 166, 255, 0.14);
+
+  /* Elevation & sheen tokens (Linear-inspired on GitHub Dark) */
+  --surface-recessed: #010409;
+  --surface-elevated: #161b22;
+  --border-hairline: rgba(240, 246, 252, 0.08);
+  --edge-sheen: rgba(255, 255, 255, 0.045);
+  --edge-sheen-strong: rgba(255, 255, 255, 0.07);
+}
+
+/* Light theme (explicit) */
+:root[data-theme="light"] {
+  --background: #ffffff;
+  --foreground: #141920;
+  --card: #f3f5f8;
+  --card-foreground: #141920;
+  --popover: #ffffff;
+  --popover-foreground: #141920;
+  --ui-primary: #1f5fd0;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1f5;
+  --secondary-foreground: #141920;
+  --ui-muted: #eef1f5;
+  --muted-foreground: #525d6c;
+  --ui-accent: #e6ebf1;
+  --accent-foreground: #141920;
+  --destructive: #bf1f2a;
+  --destructive-foreground: #ffffff;
+  --border: #cbd3de;
+  --input: #cbd3de;
+  --ring: #1a53b8;
+
+  /* Semantic tokens */
+  --success: #135b29;
+  --success-subtle: rgba(23, 106, 48, 0.12);
+  --warning: #6e4a00;
+  --warning-subtle: rgba(154, 103, 0, 0.12);
+  --info: #0b5cc4;
+  --info-subtle: rgba(11, 92, 196, 0.12);
+
+  --surface-recessed: #eef1f5;
+  --surface-elevated: #ffffff;
+  --border-hairline: rgba(20, 25, 32, 0.09);
+}
+
+/* Light theme (system preference when user hasn't forced dark) */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --background: #ffffff;
+    --foreground: #141920;
+    --card: #f3f5f8;
+    --card-foreground: #141920;
+    --popover: #ffffff;
+    --popover-foreground: #141920;
+    --ui-primary: #1f5fd0;
+    --primary-foreground: #ffffff;
+    --secondary: #eef1f5;
+    --secondary-foreground: #141920;
+    --ui-muted: #eef1f5;
+    --muted-foreground: #525d6c;
+    --ui-accent: #e6ebf1;
+    --accent-foreground: #141920;
+    --destructive: #bf1f2a;
+    --destructive-foreground: #ffffff;
+    --border: #cbd3de;
+    --input: #cbd3de;
+    --ring: #1a53b8;
+
+    --success: #135b29;
+    --success-subtle: rgba(23, 106, 48, 0.12);
+    --warning: #6e4a00;
+    --warning-subtle: rgba(154, 103, 0, 0.12);
+    --info: #0b5cc4;
+    --info-subtle: rgba(11, 92, 196, 0.12);
+
+    --surface-recessed: #eef1f5;
+    --surface-elevated: #ffffff;
+    --border-hairline: rgba(20, 25, 32, 0.09);
+  }
+}
+
+/* High contrast mode */
+@media (prefers-contrast: more) {
+  :root {
+    --muted-foreground: #c9d1d9;
+    --border: #6e7681;
+    --border-hairline: #545d68;
+    --input: #6e7681;
+    --ring: #79c0ff;
+  }
+
+  :root[data-theme="light"] {
+    --muted-foreground: #24292f;
+    --border: #636c76;
+    --border-hairline: #6b7786;
+    --input: #636c76;
+    --ring: #0a3069;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --muted-foreground: #24292f;
+      --border: #636c76;
+      --border-hairline: #6b7786;
+      --input: #636c76;
+      --ring: #0a3069;
+    }
+  }
+}
+
+/* Map CSS custom properties to Tailwind v4 theme utilities */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--ui-primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--ui-accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --font-display: var(--display);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 6px);
+
+  --animate-ui-fade-in: ui-fade-in 120ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-fade-out: ui-fade-out 100ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-zoom-in: ui-zoom-in 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-zoom-out: ui-zoom-out 100ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-slide-in-right: ui-slide-in-right 200ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+  --animate-ui-slide-out-right: ui-slide-out-right 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-slide-in-left: ui-slide-in-left 200ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+  --animate-ui-slide-out-left: ui-slide-out-left 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-slide-in-top: ui-slide-in-top 200ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+  --animate-ui-slide-out-top: ui-slide-out-top 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  --animate-ui-slide-in-bottom: ui-slide-in-bottom 200ms var(--ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+  --animate-ui-slide-out-bottom: ui-slide-out-bottom 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ui-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes ui-zoom-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes ui-zoom-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
+}
+@keyframes ui-slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes ui-slide-out-right {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+@keyframes ui-slide-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes ui-slide-out-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+@keyframes ui-slide-in-top {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+@keyframes ui-slide-out-top {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+@keyframes ui-slide-in-bottom {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes ui-slide-out-bottom {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-state="open"],
+  [data-state="closed"] {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Note: density scaling uses the existing --ui-scale / --type-scale tokens
+   from styles.css via <html data-density="compact|comfortable">. */

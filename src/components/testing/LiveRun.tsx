@@ -1,4 +1,9 @@
 import { useEffect, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { caseRunsLabel } from "../../lib/testing/plan";
 import { iterationText } from "../../lib/testing/caseStatus";
 import type { SuiteView } from "../../lib/runs/jobs/suite";
@@ -45,7 +50,9 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
           <div className={`progress-fill ${failed ? "has-failures" : ""}`} style={{ transform: `scaleX(${Math.min(1, Math.max(0, pct / 100))})` }} />
         </div>
         <div className="progress-stats small">
-          <span className={failed ? "status bad" : "muted"}>{failed} failed</span>
+          <Badge variant={failed ? "destructive" : "outline"} className={cn("rounded-sm px-1.5 py-0 text-[11px]", failed && "status bad")}>
+            {failed} failed
+          </Badge>
           <span className="muted">{elapsed((live.finishedAt ?? now) - live.startedAt)}</span>
           {!live.running && live.end && <span>{live.end === "cancelled" ? "Stopped" : live.end === "stopped-on-failure" ? "Stopped after a failure" : "Finished"}</span>}
         </div>
@@ -61,11 +68,15 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
           </ul>
         )}
         {live.runId && (
-          <button className="link-btn small" onClick={() => onOpenReport(live.runId!)}>
+          <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onOpenReport(live.runId!)}>
             Open report <ArrowRightIcon size={12} label="→" />
-          </button>
+          </Button>
         )}
-        {live.saveError && <span className="warning small">Could not save the run: {live.saveError}</span>}
+        {live.saveError && (
+          <Alert variant="warning" className="py-1.5">
+            <AlertDescription className="text-xs">Could not save the run: {live.saveError}</AlertDescription>
+          </Alert>
+        )}
       </div>
     );
   }
@@ -79,38 +90,44 @@ export function LiveRun({ live, onOpenReport, compact = false }: { live: LiveRun
         <span>
           {done} / {caseRunsLabel(live.planned)}
         </span>
-        <span className="status ok">{done - failed} passed</span>
-        <span className={failed ? "status bad" : "muted"}>{failed} failed</span>
+        <Badge variant="success" className="rounded-sm px-1.5 py-0 text-[11px] status ok">{done - failed} passed</Badge>
+        <Badge variant={failed ? "destructive" : "outline"} className={cn("rounded-sm px-1.5 py-0 text-[11px]", failed && "status bad")}>
+          {failed} failed
+        </Badge>
         <span className="muted">{elapsed((live.finishedAt ?? now) - live.startedAt)}</span>
         {!live.running && live.end && (
           <span>{live.end === "cancelled" ? "Stopped" : live.end === "stopped-on-failure" ? "Stopped after a failure" : "Finished"}</span>
         )}
         {live.runId && (
-          <button className="link-btn" onClick={() => onOpenReport(live.runId!)}>
+          <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onOpenReport(live.runId!)}>
             Open report <ArrowRightIcon size={12} label="→" />
-          </button>
+          </Button>
         )}
-        {live.saveError && <span className="warning">Could not save the run: {live.saveError}</span>}
+        {live.saveError && (
+          <Alert variant="warning" className="py-1.5">
+            <AlertDescription className="text-xs">Could not save the run: {live.saveError}</AlertDescription>
+          </Alert>
+        )}
       </div>
       <div className="live-body">
-        <div className="results-scroll">
-          <table className="results test-results">
-            <thead>
-              <tr>
-                <th>Iter.</th>
-                <th>Case</th>
-                <th>Status</th>
-                <th>Checks</th>
-                <th>Time</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="results-scroll rounded-md border border-border">
+          <Table className="results test-results">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Iter.</TableHead>
+                <TableHead>Case</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Checks</TableHead>
+                <TableHead>Time</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {recent.map((r) => {
                 const index = live.results.indexOf(r);
                 return <ResultRow key={index} result={r} selected={selected === index} onSelect={() => setSelected(index)} />;
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {done === 0 && <p className="muted small pad">{live.running ? "Waiting for the first case…" : "No cases ran."}</p>}
           {done > SHOWN && <p className="muted small pad">Showing the latest {SHOWN}. The report has every case.</p>}
         </div>

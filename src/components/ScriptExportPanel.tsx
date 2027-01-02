@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { Check, Copy, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { saveTextFile } from "../lib/saveFile";
 import { buildScript, SCRIPT_LANGUAGES, scriptExportNotes, scriptFileName, scriptRunCommand, type ScriptExportInput, type ScriptLanguage } from "../lib/scriptExport";
 import { isString, load, save } from "../lib/storage";
@@ -69,24 +72,28 @@ export function ScriptExportPanel({ input }: Props) {
           {note}
         </p>
       ))}
-      <div className="script-export-head">
-        <div className="segmented" role="tablist" aria-label="Script language">
-          {LANGUAGES.map((lang) => (
-            <button key={lang} role="tab" aria-selected={language === lang} className={language === lang ? "on" : ""} onClick={() => setLanguage(lang)}>
-              {SCRIPT_LANGUAGES[lang].label}
-            </button>
-          ))}
-        </div>
+      <div className="script-export-head flex flex-wrap items-center gap-2">
+        <Tabs variant="underline" value={language} onValueChange={(v) => setLanguage(v as ScriptLanguage)} className="gap-0">
+          <TabsList className="w-auto" aria-label="Script language">
+            {LANGUAGES.map((lang) => (
+              <TabsTrigger key={lang} value={lang}>
+                {SCRIPT_LANGUAGES[lang].label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         <span className="muted small mono">{fileName}</span>
         <span className="flex-gap" />
-        <button className="link-btn small" onClick={copy} title={`Copy the ${label} script`}>
+        <Button type="button" variant="outline" size="sm" onClick={copy} title={`Copy the ${label} script`}>
+          {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
-        </button>
-        <button className="secondary" onClick={() => void saveScript()} title={`Save the ${label} script to a file`}>
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void saveScript()} title={`Save the ${label} script to a file`}>
+          <Save className="size-3.5" />
           Save to file…
-        </button>
+        </Button>
       </div>
-      <div className="code-view-frame script-export-code">
+      <div className="code-view-frame script-export-code overflow-hidden rounded-md border border-border bg-card">
         <CodeEditor value={script} language={language} readOnly ariaLabel={`${label} script`} />
       </div>
       <p className="muted small">

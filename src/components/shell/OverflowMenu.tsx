@@ -1,13 +1,23 @@
-import { useEffect, useRef, useState } from "react";
-import { ExitDiv } from "../ExitDiv";
-import { useEscape } from "../useEscape";
-import { CheckIcon, MoreIcon } from "./Icons";
+import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { MoreIcon } from "./Icons";
 import "./shell.css";
 
 export interface MenuItem {
   label: string;
-  mark?: React.ReactNode;
-  icon?: React.ReactNode;
+  mark?: ReactNode;
+  icon?: ReactNode;
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
@@ -27,7 +37,7 @@ interface Props {
   disabled?: boolean;
   ariaDisabled?: boolean;
   /** What the button shows instead of ⋯. */
-  trigger?: React.ReactNode;
+  trigger?: ReactNode;
   triggerClass?: string;
   triggerTitle?: string;
   /** Opens upwards from the button's left edge, for a button at the bottom of the window. */
@@ -38,92 +48,117 @@ interface Props {
   onClosed?: () => void;
 }
 
-/** A ⋯ button that opens a menu. Closes with Escape or a click elsewhere; arrow keys, Home and End move between items. */
-export function OverflowMenu({ items, label = "More actions", disabled, ariaDisabled, trigger, triggerClass, triggerTitle, up, tabIndex, onClosed }: Props) {
+/** A ⋯ button that opens a shadcn DropdownMenu. Closes with Escape or a click elsewhere; arrow keys, Home and End move between items. */
+export function OverflowMenu({
+  items,
+  label = "More actions",
+  disabled,
+  ariaDisabled,
+  trigger,
+  triggerClass,
+  triggerTitle,
+  up,
+  tabIndex,
+  onClosed,
+}: Props) {
   const hasIcons = items.some((item) => item.icon != null);
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const close = () => {
-    const had = !!menu.current?.contains(document.activeElement);
-    setOpen(false);
-    if (had) onClosed?.();
-  };
-  useEscape(close, open);
+  const closedBySelect = useRef(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const r = button.current?.getBoundingClientRect();
-    if (r) setPos(up ? { bottom: window.innerHeight - r.top + 4, left: r.left } : { top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
-    const onDown = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  // Before it has its place it is hidden, and cannot take the focus.
-  useEffect(() => {
-    if (open && pos) menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-  }, [open, pos]);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const buttons = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
-    if (buttons.length === 0) return;
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    let to = -1;
-    if (e.key === "ArrowDown") to = (i + 1) % buttons.length;
-    else if (e.key === "ArrowUp") to = (i - 1 + buttons.length) % buttons.length;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = buttons.length - 1;
-    else if (e.key === "Tab") close();
-    if (to >= 0) {
-      e.preventDefault();
-      buttons[to].focus();
+  const handleOpenChange = (next: boolean) => {
+    if (ariaDisabled && next) return;
+    setOpen(next);
+    if (!next && !closedBySelect.current) {
+      onClosed?.();
     }
+    closedBySelect.current = false;
   };
 
   return (
     <span className="overflow-menu">
-      <button
-        ref={button}
-        className={triggerClass ?? "icon-btn overflow-btn"}
-        aria-label={label}
-        title={triggerTitle ?? label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={disabled}
-        tabIndex={tabIndex}
-        aria-disabled={ariaDisabled || undefined}
-        onClick={() => { if (!ariaDisabled) setOpen((o) => !o); }}
-      >
-        {trigger ?? <MoreIcon />}
-      </button>
-      {open && !ariaDisabled && (
-        <ExitDiv className={`overflow-popover rr-pop ${up ? "rr-pop-bl" : "rr-pop-tr"}`} role="menu" aria-label={label} ref={menu} onKeyDown={onKeyDown} style={pos ?? { visibility: "hidden" }}>
-          {items.map((item) => (
-            <button
-              key={item.label}
-              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-              aria-checked={item.checked}
-              className={`overflow-item ${item.danger ? "danger" : ""} ${item.separated ? "separated" : ""} ${item.checked ? "checked" : ""}`}
-              disabled={item.disabled}
-              title={item.title}
-              onClick={() => {
-                close();
-                item.onSelect();
-              }}
-            >
-              {hasIcons && <span className="overflow-icon" aria-hidden>{item.icon}</span>}
-              {item.label}
-              {item.mark && <> {item.mark}</>}
-              {item.checked && <CheckIcon size={12} />}
-              {item.hint && <kbd className="overflow-hint">{item.hint}</kbd>}
-            </button>
-          ))}
-        </ExitDiv>
-      )}
+      <DropdownMenu open={open && !ariaDisabled} onOpenChange={handleOpenChange}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(triggerClass ?? "icon-btn overflow-btn", "outline-none focus-visible:ring-2 focus-visible:ring-ring/70")}
+            aria-label={label}
+            title={triggerTitle ?? label}
+            disabled={disabled}
+            tabIndex={tabIndex}
+            aria-disabled={ariaDisabled || undefined}
+          >
+            {trigger ?? <MoreIcon />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          side={up ? "top" : "bottom"}
+          align={up ? "start" : "end"}
+          sideOffset={4}
+          aria-label={label}
+          className="min-w-[190px] border-border bg-popover p-1 text-popover-foreground shadow-xl shadow-black/35"
+        >
+          {items.map((item, idx) => {
+            const isRadio = item.checked !== undefined;
+            const handleSelect = () => {
+              closedBySelect.current = true;
+              onClosed?.();
+              item.onSelect();
+            };
+
+            return (
+              <Fragment key={item.label}>
+                {item.separated && idx > 0 && <DropdownMenuSeparator className="my-1 bg-border/80" />}
+                {isRadio ? (
+                  <DropdownMenuRadioGroup value={item.checked ? item.label : ""}>
+                    <DropdownMenuRadioItem
+                      value={item.label}
+                      disabled={item.disabled}
+                      title={item.title}
+                      onSelect={handleSelect}
+                      className={cn(
+                        "rounded-[4px] py-1.5 text-[13px]",
+                        item.checked && "font-semibold text-foreground",
+                        item.danger && "text-destructive data-[highlighted]:bg-destructive/15 data-[highlighted]:text-destructive",
+                      )}
+                    >
+                      {hasIcons && item.icon && (
+                        <span className="inline-flex size-4 shrink-0 items-center justify-center" aria-hidden>
+                          {item.icon}
+                        </span>
+                      )}
+                      <span className="flex-1 truncate">
+                        {item.label}
+                        {item.mark && <> {item.mark}</>}
+                      </span>
+                      {item.hint && <DropdownMenuShortcut>{item.hint}</DropdownMenuShortcut>}
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                ) : (
+                  <DropdownMenuItem
+                    variant={item.danger ? "destructive" : "default"}
+                    disabled={item.disabled}
+                    title={item.title}
+                    onSelect={handleSelect}
+                    className="rounded-[4px] px-2 py-1.5 text-[13px]"
+                  >
+                    {hasIcons && (
+                      <span className="overflow-icon inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground" aria-hidden>
+                        {item.icon}
+                      </span>
+                    )}
+                    <span className="flex-1 truncate">
+                      {item.label}
+                      {item.mark && <> {item.mark}</>}
+                    </span>
+                    {item.hint && <DropdownMenuShortcut>{item.hint}</DropdownMenuShortcut>}
+                  </DropdownMenuItem>
+                )}
+              </Fragment>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </span>
   );
 }

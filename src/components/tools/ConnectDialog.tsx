@@ -1,5 +1,14 @@
 import { createContext, useContext, useMemo, useState, type ComponentProps } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { RunSampleButton as GuardedSampleButton, type SampleGuard } from "./RunSampleButton";
+
+const NONE_VALUE = "__none__";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { requestPlaceholders } from "../../lib/request";
 import { callBody } from "../../lib/tools/engine";
@@ -161,19 +170,19 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
     <Modal label={title} onClose={onCancel} className="connect-dialog">
       <div className="modal-head">
         <h3>{title}</h3>
-        <button className="icon-btn" onClick={onCancel} aria-label="Close">
+        <Button type="button" variant="ghost" size="icon-sm" className="icon-btn" onClick={onCancel} aria-label="Close">
           <CloseIcon />
-        </button>
+        </Button>
       </div>
       {steps.length > 1 && (
         <div className="cd-stepbar">
         <ol className="cd-steps" aria-label="Steps">
           {steps.map((s, i) => (
             <li key={s} className={s === step ? "on" : i < stepIndex ? "past" : ""}>
-              <button type="button" onClick={() => setStep(s)} aria-current={s === step ? "step" : undefined} disabled={i > 0 && needsCall}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setStep(s)} aria-current={s === step ? "step" : undefined} disabled={i > 0 && needsCall}>
                 <span className="cd-step-num">{i + 1}</span>
                 {STEP_TITLES[s]}
-              </button>
+              </Button>
             </li>
           ))}
         </ol>
@@ -207,26 +216,26 @@ export function ConnectDialog({ tool, target, findRequest, state, blocked, sampl
           <span className="muted small">Changes are kept when you finish.</span>
         )}
         {!isLast && blockers.length === 0 && !needsCall && (
-          <button type="button" className="link-btn small" onClick={done}>
+          <Button type="button" variant="link" size="xs" className="link-btn small" onClick={done}>
             Save and close
-          </button>
+          </Button>
         )}
-        <button className="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" size="sm" className="secondary" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
         {stepIndex > 0 && (
-          <button className="secondary" onClick={() => setStep(steps[stepIndex - 1])}>
+          <Button type="button" variant="secondary" size="sm" className="secondary" onClick={() => setStep(steps[stepIndex - 1])}>
             Back
-          </button>
+          </Button>
         )}
         {!isLast ? (
-          <button className="primary-outline" onClick={() => setStep(steps[stepIndex + 1])} disabled={needsCall}>
+          <Button type="button" size="sm" className="primary-outline" onClick={() => setStep(steps[stepIndex + 1])} disabled={needsCall}>
             Next
-          </button>
+          </Button>
         ) : (
-          <button className="primary-outline" onClick={done} disabled={blockers.length > 0}>
+          <Button type="button" size="sm" className="primary-outline" onClick={done} disabled={blockers.length > 0}>
             Done
-          </button>
+          </Button>
         )}
       </div>
     </Modal>
@@ -240,17 +249,17 @@ function SuggestionCards({ suggestions, onChoose, onByHand }: { suggestions: Sug
       <ul className="cd-suggest-list">
         {suggestions.map((s) => (
           <li key={s.type}>
-            <button type="button" className="cd-suggest-card" onClick={() => onChoose(s)}>
+            <Button type="button" variant="outline" className="cd-suggest-card h-auto flex-col items-start whitespace-normal text-left" onClick={() => onChoose(s)}>
               <span className="cd-suggest-type">{blockLabel(s.type)}</span>
               <span className="cd-suggest-why">{s.why}</span>
               {(s.chart ?? s.fields.length > 0) && <span className="cd-suggest-fields muted small">{(s.chart ? chartAxes(s.chart) : s.fields).map((f) => f.label).join(", ")}</span>}
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
-      <button type="button" className="link-btn small" onClick={onByHand}>
+      <Button type="button" variant="link" size="xs" className="link-btn small" onClick={onByHand}>
         Set up by hand
-      </button>
+      </Button>
     </section>
   );
 }
@@ -284,14 +293,23 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
     <div className="cd-pane">
       <p className="cd-lead">{action ? "Which write request does this button send?" : "Which request fills this block?"}</p>
       {work.calls.length > 0 && (
-        <ul className="cd-calls" role="radiogroup" aria-label="Requests in this tool">
+        <RadioGroup
+          className="cd-calls"
+          aria-label="Requests in this tool"
+          value={block.callId ?? ""}
+          onValueChange={(id) => {
+            const c = work.calls.find((x) => x.id === id);
+            if (c) choose(c);
+          }}
+        >
           {work.calls.map((c) => {
             const def = findRequest(c.requestId);
             const line = requestLine(def);
+            const radioId = `cd-call-${c.id}`;
             return (
-              <li key={c.id}>
-                <label className={block.callId === c.id ? "on" : ""}>
-                  <input type="radio" name="cd-call" checked={block.callId === c.id} onChange={() => choose(c)} />
+              <div key={c.id}>
+                <Label htmlFor={radioId} className={`flex items-center gap-2 font-normal${block.callId === c.id ? " on" : ""}`}>
+                  <RadioGroupItem id={radioId} value={c.id} />
                   <span className="cd-call-name">{c.name || "(unnamed)"}</span>
                   {line ? (
                     <span className="mono small muted">
@@ -301,32 +319,32 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
                     <span className="small tone-bad">Request missing</span>
                   )}
                   {c.write && <span className="cd-tag">Write</span>}
-                </label>
-              </li>
+                </Label>
+              </div>
             );
           })}
-        </ul>
+        </RadioGroup>
       )}
       {action && call && !call.write && (
         <p className="small tone-warn cd-note">
           This is a lookup call, so it runs with Look up. Action buttons run write requests.{" "}
-          <button className="link-btn" onClick={() => setWork(setCallWrite(work, call.id, true))}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => setWork(setCallWrite(work, call.id, true))}>
             Make it a write call
-          </button>
+          </Button>
         </p>
       )}
       {!adding ? (
-        <button className="secondary cd-add" onClick={() => setAdding(true)}>
+        <Button type="button" variant="secondary" size="sm" className="secondary cd-add" onClick={() => setAdding(true)}>
           Add another saved request
-        </button>
+        </Button>
       ) : (
         <div className="cd-picker">
-          <input className="search" type="search" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus aria-label="Search saved requests" />
+          <Input className="search" type="search" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus aria-label="Search saved requests" />
           {all.length === 0 && <p className="muted small">No saved requests yet. Save requests in the Library first.</p>}
           <ul className="picker-list cd-picker-list">
             {shown.map((r) => (
               <li key={r.id}>
-                <button type="button" className="cd-pick-row" onClick={() => addRequest(r)}>
+                <Button type="button" variant="ghost" size="sm" className="cd-pick-row w-full justify-start" onClick={() => addRequest(r)}>
                   <span className={`method m-${r.request.method.toLowerCase()}`}>{r.request.method}</span>
                   <span className="picker-name">
                     {r.path.slice(0, -1).map((p, i) => (
@@ -337,7 +355,7 @@ function StepRequest({ work, setWork, block, setBlock, findRequest }: WorkProps 
                     {r.isExample && <span className="muted">example: </span>}
                     {r.path[r.path.length - 1]}
                   </span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -396,68 +414,72 @@ function StepFill({
   const callSettings = isCallDialog && (
     <section className="cd-call-settings" aria-label="Call settings">
       <div className="cd-call-head-row">
-        <label className="field small">
+        <Label className="field small flex-col items-stretch gap-1">
           Call name
-          <input type="text" value={call.name} onChange={(e) => setWork((w) => renameCall(w, call.id, e.target.value))} spellCheck={false} />
-        </label>
+          <Input type="text" className="h-8 text-[13px]" value={call.name} onChange={(e) => setWork((w) => renameCall(w, call.id, e.target.value))} spellCheck={false} />
+        </Label>
         {def && onOpenRequest && (
-          <button type="button" className="secondary" onClick={() => onOpenRequest(call.requestId)}>
+          <Button type="button" variant="secondary" size="sm" className="secondary" onClick={() => onOpenRequest(call.requestId)}>
             Open request
-          </button>
+          </Button>
         )}
       </div>
       {!def && (
-        <label className="field small">
+        <Label className="field small flex-col items-stretch gap-1">
           Choose another saved request
-          <select
-            value=""
-            onChange={(e) => {
-              const r = pickable.find((x) => x.id === e.target.value);
+          <Select
+            value={NONE_VALUE}
+            onValueChange={(v) => {
+              const r = pickable.find((x) => x.id === v);
               if (r) setWork((w) => replaceCallRequest(w, call.id, { id: r.id, name: r.request.name, method: r.request.method }));
             }}
           >
-            <option value="">Select a saved request…</option>
-            {pickable.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.request.method} {r.path.join(" › ")}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger>
+              <SelectValue>Select a saved request…</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE_VALUE}>Select a saved request…</SelectItem>
+              {pickable.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.request.method} {r.path.join(" › ")}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Label>
       )}
       <div className="cd-call-options">
-        <label className="check small" title="Write calls change data, so they run only from an Action button, never in Look up or while editing">
-          <input
-            type="checkbox"
+        <Label className="check small flex items-center gap-2 font-normal" title="Write calls change data, so they run only from an Action button, never in Look up or while editing">
+          <Checkbox
             checked={call.write}
-            onChange={(e) => setWork((w) => setCallWrite(w, call.id, e.target.checked))}
+            onCheckedChange={(checked) => setWork((w) => setCallWrite(w, call.id, checked === true))}
           />
           <span>Write call{def && call.write !== defaultIsWrite(def.method) ? " (overridden)" : ""}</span>
-        </label>
-        <label className="check small" title={hasLists ? 'This call has lists. Set "Ask me to pick" on a list instead.' : "When the response is a list, stop and ask which row to use"}>
-          <input type="checkbox" checked={!!call.pickRow} disabled={hasLists} onChange={(e) => togglePick(e.target.checked)} />
+        </Label>
+        <Label className="check small flex items-center gap-2 font-normal" title={hasLists ? 'This call has lists. Set "Ask me to pick" on a list instead.' : "When the response is a list, stop and ask which row to use"}>
+          <Checkbox checked={!!call.pickRow} disabled={hasLists} onCheckedChange={(checked) => togglePick(checked === true)} />
           <span>Ask me to pick a row</span>
-        </label>
+        </Label>
       </div>
       {def && !call.write && defaultIsWrite(def.method) && <p className="muted small">Look up sends this call, also while you edit.</p>}
       {call.pickRow && (
         <div className="call-pick">
-          <label className="field small">
+          <Label className="field small flex-col items-stretch gap-1">
             List
-            <input type="text" className="mono" list={`cd-lists-${call.id}`} value={call.pickRow.listPath} placeholder="$.items or $" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, listPath: e.target.value }))} spellCheck={false} />
-          </label>
+            <Input type="text" className="mono h-8 text-xs" list={`cd-lists-${call.id}`} value={call.pickRow.listPath} placeholder="$.items or $" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, listPath: e.target.value }))} spellCheck={false} />
+          </Label>
           <datalist id={`cd-lists-${call.id}`}>
             {rowList.map((l) => (
               <option key={l} value={l} />
             ))}
           </datalist>
-          <label className="field small">
+          <Label className="field small flex-col items-stretch gap-1">
             Shown when choosing
-            <input type="text" className="mono" value={call.pickRow.labelPath} placeholder="$.name" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, labelPath: e.target.value }))} spellCheck={false} />
-          </label>
-          <button type="button" className="secondary use-lists" onClick={() => setWork((w) => convertPickRow(w, call.id))}>
+            <Input type="text" className="mono h-8 text-xs" value={call.pickRow.labelPath} placeholder="$.name" onChange={(e) => setWork((w) => setPickRow(w, call.id, { ...call.pickRow!, labelPath: e.target.value }))} spellCheck={false} />
+          </Label>
+          <Button type="button" variant="secondary" size="sm" className="secondary use-lists" onClick={() => setWork((w) => convertPickRow(w, call.id))}>
             Use lists instead
-          </button>
+          </Button>
         </div>
       )}
       {!call.pickRow && <ListsSection tool={work} call={call} result={result} onChange={setWork} />}
@@ -503,16 +525,16 @@ const PAGINATE_STYLES: Record<Paginate["kind"], string> = {
 function PathField({ label, value, onChange, suggestions, placeholder }: { label: string; value: string; onChange: (v: string) => void; suggestions: string[]; placeholder?: string }) {
   return (
     <div className="cd-path-field">
-      <label className="field small">
+      <Label className="field small flex-col items-stretch gap-1">
         {label}
-        <input type="text" className="mono" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
-      </label>
+        <Input type="text" className="mono h-8 text-xs" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+      </Label>
       {suggestions.length > 0 && (
         <div className="cd-path-chips" role="group" aria-label={`Paths from the answer for ${label}`}>
           {suggestions.slice(0, 8).map((path) => (
-            <button key={path} type="button" className={`link-btn small mono${path === value.trim() ? " on" : ""}`} aria-pressed={path === value.trim()} onClick={() => onChange(path)}>
+            <Button key={path} type="button" variant="link" size="xs" className={`link-btn small mono h-auto p-0${path === value.trim() ? " on" : ""}`} aria-pressed={path === value.trim()} onClick={() => onChange(path)}>
               {path}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -522,11 +544,11 @@ function PathField({ label, value, onChange, suggestions, placeholder }: { label
 
 function NumberField({ label, value, min, max, onChange, hint }: { label: string; value: number | undefined; min: number; max?: number; onChange: (n: number | undefined) => void; hint?: string }) {
   return (
-    <label className="field small">
+    <Label className="field small flex-col items-stretch gap-1">
       {label}
-      <input
+      <Input
         type="number"
-        className="cd-number"
+        className="cd-number h-8 text-xs"
         min={min}
         max={max}
         step={1}
@@ -538,7 +560,7 @@ function NumberField({ label, value, min, max, onChange, hint }: { label: string
           else if (Number.isInteger(n) && n >= min && (max === undefined || n <= max)) onChange(n);
         }}
       />
-    </label>
+    </Label>
   );
 }
 
@@ -552,39 +574,44 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
   const run = result?.pageRun;
   return (
     <section className="cd-paginate" aria-label="Pages">
-      <label className="check">
-        <input type="checkbox" checked={!!p} onChange={(e) => toggle(e.target.checked)} />
+      <Label className="check flex items-center gap-2 font-normal">
+        <Checkbox checked={!!p} onCheckedChange={(checked) => toggle(checked === true)} />
         <span>Fetch every page</span>
-      </label>
+      </Label>
       <p className="small muted">For an API that returns a long list a page at a time. The pages are put together as one response, so blocks, lists and values read it as before.</p>
       {p && (
         <div className="cd-pickrow">
-          <label className="field small">
+          <Label className="field small flex-col items-stretch gap-1">
             The next page is asked for with
-            <select value={p.kind} onChange={(e) => set(switchPaginateKind(p, e.target.value as Paginate["kind"]))}>
-              {(Object.keys(PAGINATE_STYLES) as Paginate["kind"][]).map((k) => (
-                <option key={k} value={k}>
-                  {PAGINATE_STYLES[k]}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select value={p.kind} onValueChange={(v) => set(switchPaginateKind(p, v as Paginate["kind"]))}>
+              <SelectTrigger>
+                <SelectValue>{PAGINATE_STYLES[p.kind]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(PAGINATE_STYLES) as Paginate["kind"][]).map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {PAGINATE_STYLES[k]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Label>
           {p.kind === "next-link" && <PathField label="Where the link is" value={p.path} onChange={(path) => set({ ...p, path })} suggestions={options.next} placeholder="@header.link or $.links.next" />}
           {p.kind === "cursor" && (
             <>
               <PathField label="Where the cursor is" value={p.cursorPath} onChange={(cursorPath) => set({ ...p, cursorPath })} suggestions={options.next} placeholder="$.next_cursor" />
-              <label className="field small">
+              <Label className="field small flex-col items-stretch gap-1">
                 Send it as the query parameter
-                <input type="text" className="mono" value={p.param} placeholder="cursor" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
-              </label>
+                <Input type="text" className="mono h-8 text-xs" value={p.param} placeholder="cursor" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </Label>
             </>
           )}
           {p.kind === "page" && (
             <>
-              <label className="field small">
+              <Label className="field small flex-col items-stretch gap-1">
                 Page number parameter
-                <input type="text" className="mono" value={p.param} placeholder="page" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
-              </label>
+                <Input type="text" className="mono h-8 text-xs" value={p.param} placeholder="page" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </Label>
               <NumberField label="First page is" value={p.start} min={0} onChange={(n) => n !== undefined && set({ ...p, start: n })} />
               <NumberField
                 label="Items on a full page (optional)"
@@ -600,16 +627,16 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
           )}
           {p.kind === "offset" && (
             <>
-              <label className="field small">
+              <Label className="field small flex-col items-stretch gap-1">
                 Offset parameter
-                <input type="text" className="mono" value={p.param} placeholder="offset" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
-              </label>
+                <Input type="text" className="mono h-8 text-xs" value={p.param} placeholder="offset" onChange={(e) => set({ ...p, param: e.target.value })} spellCheck={false} />
+              </Label>
               <NumberField label="Items on a full page" value={p.size} min={1} onChange={(n) => n !== undefined && set({ ...p, size: n })} />
-              <label className="field small">
+              <Label className="field small flex-col items-stretch gap-1">
                 Page size parameter (optional)
-                <input
+                <Input
                   type="text"
-                  className="mono"
+                  className="mono h-8 text-xs"
                   value={p.sizeParam ?? ""}
                   placeholder="limit"
                   onChange={(e) => {
@@ -618,7 +645,7 @@ export function PaginateEditor({ setWork, call, state, onRunSample }: { setWork:
                   }}
                   spellCheck={false}
                 />
-              </label>
+              </Label>
             </>
           )}
           <PathField label="Where the list is on each page" value={p.itemsPath} onChange={(itemsPath) => set({ ...p, itemsPath })} suggestions={options.items} placeholder="$.items, or $ when the page is the list" />
@@ -691,49 +718,63 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
         <div key={k} className="cd-slot">
           <span className="cd-slot-label muted small">{i === 0 ? "Use" : "else use"}</span>
           {k === "input" && (
-            <select
-              value={m!.input ?? ""}
-              aria-label={`Input for ${placeholder}`}
-              onChange={(e) => (e.target.value === "__new" ? newInput() : setSource("input", e.target.value))}
+            <Select
+              value={m!.input || NONE_VALUE}
+              onValueChange={(v) => (v === "__new" ? newInput() : setSource("input", v === NONE_VALUE ? "" : v))}
             >
-              {!refs.some((x) => x.ref === m!.input) && <option value={m!.input}>{m!.input || "(choose an input)"}</option>}
-              {refs.map((x) => (
-                <option key={x.ref} value={x.ref}>
-                  {work.derived?.some((d) => d.name === x.ref) ? "Value" : "Input"}: {x.label}
-                </option>
-              ))}
-              <option value="__new">New input named {placeholder}…</option>
-            </select>
+              <SelectTrigger aria-label={`Input for ${placeholder}`}>
+                <SelectValue>
+                  {(() => {
+                    const r = refs.find((x) => x.ref === m!.input);
+                    if (!r) return m!.input || "(choose an input)";
+                    return `${work.derived?.some((d) => d.name === r.ref) ? "Value" : "Input"}: ${r.label}`;
+                  })()}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {!refs.some((x) => x.ref === m!.input) && <SelectItem value={m!.input || NONE_VALUE}>{m!.input || "(choose an input)"}</SelectItem>}
+                {refs.map((x) => (
+                  <SelectItem key={x.ref} value={x.ref}>
+                    {work.derived?.some((d) => d.name === x.ref) ? "Value" : "Input"}: {x.label}
+                  </SelectItem>
+                ))}
+                <SelectItem value="__new">New input named {placeholder}…</SelectItem>
+              </SelectContent>
+            </Select>
           )}
           {k === "call" && (
             <div className="cd-call-slot">
-              <select
+              <Select
                 value={m!.call!.callId}
-                aria-label={`Request to read for ${placeholder}`}
-                onChange={(e) => {
-                  setSource("call", { callId: e.target.value, path: m!.call!.path });
+                onValueChange={(v) => {
+                  setSource("call", { callId: v, path: m!.call!.path });
                   setPicking(false);
                 }}
               >
-                {!sources.some((c) => c.id === m!.call!.callId) && <option value={m!.call!.callId}>{srcCall?.name ?? "(a removed request)"}</option>}
-                {sources.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <input
+                <SelectTrigger aria-label={`Request to read for ${placeholder}`}>
+                  <SelectValue>{sources.find((c) => c.id === m!.call!.callId)?.name ?? srcCall?.name ?? "(a removed request)"}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {!sources.some((c) => c.id === m!.call!.callId) && <SelectItem value={m!.call!.callId}>{srcCall?.name ?? "(a removed request)"}</SelectItem>}
+                  {sources.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
                 type="text"
-                className="mono"
+                className="mono h-8 text-xs"
                 value={m!.call!.path}
                 placeholder="$.account.id"
                 aria-label={`Field of the other request for ${placeholder}`}
                 spellCheck={false}
                 onChange={(e) => setSource("call", { callId: m!.call!.callId, path: e.target.value, ...(m!.call!.list ? { list: m!.call!.list } : {}) })}
               />
-              <button type="button" className="secondary" onClick={() => setPicking(!picking)} aria-expanded={picking}>
+              <Button type="button" variant="secondary" size="sm" className="secondary" onClick={() => setPicking(!picking)} aria-expanded={picking}>
                 Pick from answer
-              </button>
+              </Button>
               {picking && srcCall && (
                 <div className="cd-inline-tree">
                   {srcSample !== undefined ? (
@@ -766,17 +807,17 @@ function MappingEditor({ work, setWork, call, placeholder, findRequest, state, o
               <p className="small muted cd-skip-note">If this field has no value, the request is skipped.{srcCall?.pickRow ? " It is read from the row you pick." : ""}</p>
             </div>
           )}
-          {k === "fixed" && <input type="text" value={m!.fixed ?? ""} aria-label={`Fixed text for ${placeholder}`} placeholder="Text to send" onChange={(e) => setSource("fixed", e.target.value)} spellCheck={false} />}
-          <button type="button" className="icon-btn" aria-label={`Remove ${labels[k].toLowerCase()} for ${placeholder}`} title="Remove" onClick={() => setSource(k, null)}>
+          {k === "fixed" && <Input type="text" className="h-8 text-xs" value={m!.fixed ?? ""} aria-label={`Fixed text for ${placeholder}`} placeholder="Text to send" onChange={(e) => setSource("fixed", e.target.value)} spellCheck={false} />}
+          <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove ${labels[k].toLowerCase()} for ${placeholder}`} title="Remove" onClick={() => setSource(k, null)}>
             <CloseIcon />
-          </button>
+          </Button>
         </div>
       ))}
       <div className="cd-add-source">
         {absent.map((k) => (
-          <button key={k} type="button" className="link-btn small" disabled={k === "call" && sources.length === 0} title={k === "call" && sources.length === 0 ? "No other request to read from" : undefined} onClick={() => addSource(k)}>
+          <Button key={k} type="button" variant="link" size="xs" className="link-btn small h-auto p-0" disabled={k === "call" && sources.length === 0} title={k === "call" && sources.length === 0 ? "No other request to read from" : undefined} onClick={() => addSource(k)}>
             {kinds.length === 0 ? `Use ${labels[k].toLowerCase()}` : `+ ${kinds.length > 0 ? "Fallback: " : ""}${labels[k].toLowerCase()}`}
-          </button>
+          </Button>
         ))}
       </div>
     </div>
@@ -794,7 +835,7 @@ export function ResponseDetails({ result, label, isPicked, onPick }: { result: C
         return (
           <div key={d.path} className={`json-line ${picked ? "picked" : ""}`}>
             <span className="json-twisty" aria-hidden="true" />
-            <button type="button" className="json-pick" onClick={() => onPick(d.path)} title={`${picked ? "Remove" : "Use"} ${d.path}`} data-path={d.path} aria-pressed={picked}>
+            <Button type="button" variant="ghost" className="json-pick h-auto justify-start" onClick={() => onPick(d.path)} title={`${picked ? "Remove" : "Use"} ${d.path}`} data-path={d.path} aria-pressed={picked}>
               <span className="json-key">{d.path}</span>
               <span className="json-val kind-string">{d.preview}</span>
               {picked && (
@@ -802,7 +843,7 @@ export function ResponseDetails({ result, label, isPicked, onPick }: { result: C
                   <CheckIcon size={11} />
                 </span>
               )}
-            </button>
+            </Button>
           </div>
         );
       })}
@@ -894,9 +935,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
         <div className="cd-fields-mode-row">
           <p className="cd-lead">{table ? "Click values to use as columns" : single ? "Click the value to show" : block.type === "json" ? "Click a part of the response, or the top for all of it" : "Click the values to show"}</p>
           {canFullPicker && (
-            <button type="button" className="link-btn small" onClick={() => setFullPicker((v) => !v)}>
+            <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => setFullPicker((v) => !v)}>
               {fullPicker ? "Tree view" : "Full JSON"}
-            </button>
+            </Button>
           )}
         </div>
         {table && <p className="small muted">Columns are read from each row of the list. This is the first row.</p>}
@@ -940,9 +981,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
             <p className="small muted" role="status">
               {pickingRow ? "Waiting for you to pick a row. Pick one in the block page behind this dialog, or press Stop." : "Looking up…"}
             </p>
-            <button className="secondary" onClick={onStop}>
+            <Button type="button" variant="secondary" size="sm" className="secondary" onClick={onStop}>
               Stop
-            </button>
+            </Button>
           </div>
         ) : result?.state === "done" && !body.ok ? (
           <p className="small muted">{emptyMessage(body.reason)}. {table ? "A table needs a JSON list to read rows from." : "Only the response details below can be used."}</p>
@@ -974,9 +1015,9 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
               <code className="mono">{hasShowAs(call, block, i, sample) && f.list ? (call.lists?.find((l) => l.id === f.list!.listId)?.path ?? f.path) : f.path}</code>
               {f.callId !== undefined && <span className="muted small cd-picked-val">{work.calls.find((c) => c.id === f.callId)?.name ?? "a removed request"}: {formatFieldValue(sampleValue(perItemSample(state.results[f.callId]), f.path), f.format)}</span>}
               {sample !== undefined && !f.list && f.callId === undefined && <span className="muted small cd-picked-val">{formatFieldValue(sampleValue(sample, f.path), f.format)}</span>}
-              <button type="button" className="icon-btn" aria-label={`Remove ${f.path}`} onClick={() => setBlock(removeField(block, i))}>
+              <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove ${f.path}`} onClick={() => setBlock(removeField(block, i))}>
                 <CloseIcon />
-              </button>
+              </Button>
               {hasShowAs(call, block, i, sample) ? (
                 <ListEntryControls
                   work={work}
@@ -998,16 +1039,18 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
         {addedTable && work.blocks.some((b) => b.id === addedTable.blockId) && (
           <p className="small cd-table-added" role="status">
             Added a Table block{addedTable.title ? ` “${addedTable.title}”` : ""} next to this one.{" "}
-            <button
+            <Button
               type="button"
-              className="link-btn small"
+              variant="link"
+              size="xs"
+              className="link-btn small h-auto p-0"
               onClick={() => {
                 setWork({ ...work, blocks: deleteBlock(work.blocks, addedTable.blockId) });
                 setAddedTable(null);
               }}
             >
               Undo
-            </button>
+            </Button>
           </p>
         )}
         {usesFields(block.type) && (
@@ -1019,52 +1062,51 @@ export function StepFields({ work, setWork, block, setBlock, call, state, onRunS
               setPath("");
             }}
           >
-            <input type="text" className="mono" placeholder={single ? "$.status" : "Or type a path, e.g. $.account.id"} value={path} onChange={(e) => setPath(e.target.value)} aria-label="Type a path" spellCheck={false} />
-            <button type="submit" className="secondary" disabled={!path.trim()}>
+            <Input type="text" className="mono h-8 text-xs" placeholder={single ? "$.status" : "Or type a path, e.g. $.account.id"} value={path} onChange={(e) => setPath(e.target.value)} aria-label="Type a path" spellCheck={false} />
+            <Button type="submit" variant="secondary" size="sm" className="secondary" disabled={!path.trim()}>
               {single ? "Use" : "Add"}
-            </button>
+            </Button>
           </form>
         )}
         {table && !call.pickRow && <TableList work={work} setWork={setWork} block={block} call={call} state={state} />}
         {table && !call.pickRow && block.listId !== undefined && <PerItemColumns work={work} block={block} setBlock={setBlock} call={call} state={state} onRunSample={onRunSample} />}
         {table && (
-          <label className="check small">
-            <input
-              type="checkbox"
+          <Label className="check small flex items-center gap-2 font-normal">
+            <Checkbox
               checked={block.expandable === true}
-              onChange={(e) =>
-                setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withExpandable(b, e.target.checked) : b)) }))
+              onCheckedChange={(checked) =>
+                setWork((w) => ({ ...w, blocks: w.blocks.map((b) => (b.id === block.id ? withExpandable(b, checked === true) : b)) }))
               }
             />
             Rows expand
             <span className="muted"> Each row opens to show its other fields and the lists inside it.</span>
-          </label>
+          </Label>
         )}
         {table && (call.pickRow || !call.lists?.length) && (
           <div className="cd-rows-setting">
-            <label className="check">
-              <input type="checkbox" checked={!!call.pickRow} onChange={(e) => toggleAskRow(e.target.checked)} />
+            <Label className="check flex items-center gap-2 font-normal">
+              <Checkbox checked={!!call.pickRow} onCheckedChange={(checked) => toggleAskRow(checked === true)} />
               <span>Ask me to pick a row</span>
-            </label>
+            </Label>
             <p className="small muted">The lookup waits for you to choose one row; other requests can read fields from that row.</p>
             {call.pickRow && (
               <div className="cd-pickrow">
-                <label className="field small">
+                <Label className="field small flex-col items-stretch gap-1">
                   List
-                  <input type="text" className="mono" list="cd-lists" value={call.pickRow.listPath} placeholder="$.items or $" onChange={(e) => setWork(setPickRow(work, call.id, { ...call.pickRow!, listPath: e.target.value }))} spellCheck={false} />
-                </label>
+                  <Input type="text" className="mono h-8 text-xs" list="cd-lists" value={call.pickRow.listPath} placeholder="$.items or $" onChange={(e) => setWork(setPickRow(work, call.id, { ...call.pickRow!, listPath: e.target.value }))} spellCheck={false} />
+                </Label>
                 <datalist id="cd-lists">
                   {lists.map((l) => (
                     <option key={l} value={l} />
                   ))}
                 </datalist>
-                <label className="field small">
+                <Label className="field small flex-col items-stretch gap-1">
                   Shown when choosing
-                  <input type="text" className="mono" value={call.pickRow.labelPath} placeholder="$.name" onChange={(e) => setWork(setPickRow(work, call.id, { ...call.pickRow!, labelPath: e.target.value }))} spellCheck={false} />
-                </label>
-                <button type="button" className="secondary use-lists" onClick={() => setWork(convertPickRow(work, call.id))} title="Turns this into a list set to Ask me to pick. Everything that reads this call keeps giving the same values.">
+                  <Input type="text" className="mono h-8 text-xs" value={call.pickRow.labelPath} placeholder="$.name" onChange={(e) => setWork(setPickRow(work, call.id, { ...call.pickRow!, labelPath: e.target.value }))} spellCheck={false} />
+                </Label>
+                <Button type="button" variant="secondary" size="sm" className="secondary use-lists" onClick={() => setWork(convertPickRow(work, call.id))} title="Turns this into a list set to Ask me to pick. Everything that reads this call keeps giving the same values.">
                   Use lists instead
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -1096,9 +1138,9 @@ function ChartFields({ work, setWork, block, setBlock, call, state, onRunSample,
         <p className="small muted" role="status">
           Looking up…
         </p>
-        <button className="secondary" onClick={onStop}>
+        <Button type="button" variant="secondary" size="sm" className="secondary" onClick={onStop}>
           Stop
-        </button>
+        </Button>
       </div>
     ) : result?.state === "done" ? (
       <p className="small muted">The response has no list to read items from. A chart needs a JSON list.</p>
@@ -1141,22 +1183,27 @@ function TableList({ work, setWork, block, call, state }: WorkProps & { block: T
   if ((call.lists?.length ?? 0) === 0 && outline.suggestions.length === 0) return null;
   return (
     <div className="cd-table-list">
-      <label className="field small">
+      <Label className="field small flex-col items-stretch gap-1">
         List
-        <select value={listId !== undefined && list ? listId : ""} aria-label={`List this ${chart ? "chart" : "table"} shows`} onChange={(e) => choose(e.target.value)}>
-          <option value="">First list in the response (as before)</option>
-          {(call.lists ?? []).map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-          {outline.suggestions.map((f) => (
-            <option key={f.path} value={`found:${f.path}`}>
-              {f.name} ({f.size}) — add as a list
-            </option>
-          ))}
-        </select>
-      </label>
+        <Select value={listId !== undefined && list ? listId : NONE_VALUE} onValueChange={(v) => choose(v === NONE_VALUE ? "" : v)}>
+          <SelectTrigger aria-label={`List this ${chart ? "chart" : "table"} shows`}>
+            <SelectValue>{list ? list.name : "First list in the response (as before)"}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE_VALUE}>First list in the response (as before)</SelectItem>
+            {(call.lists ?? []).map((l) => (
+              <SelectItem key={l.id} value={l.id}>
+                {l.name}
+              </SelectItem>
+            ))}
+            {outline.suggestions.map((f) => (
+              <SelectItem key={f.path} value={`found:${f.path}`}>
+                {f.name} ({f.size}) — add as a list
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Label>
       {listId !== undefined && !list && <p className="small tone-bad">The list this {chart ? "chart" : "table"} showed was removed. Choose another.</p>}
       {list && (
         <div className="cd-list-rule">
@@ -1264,25 +1311,25 @@ function StepFormat({ work, block, setBlock, call, state }: { work: Tool; block:
   const action = block.type === "action";
   return (
     <div className="cd-pane">
-      <label className="field">
+      <Label className="field flex-col items-stretch gap-1">
         {action ? "Button text" : "Block title"}
-        <input type="text" value={block.title} placeholder={callName ?? ""} onChange={(e) => setBlock({ ...block, title: e.target.value })} />
-      </label>
+        <Input type="text" value={block.title} placeholder={callName ?? ""} onChange={(e) => setBlock({ ...block, title: e.target.value })} />
+      </Label>
       {action && (
-        <label className="field">
+        <Label className="field flex-col items-stretch gap-1">
           Confirm text (optional)
-          <input type="text" value={block.text ?? ""} placeholder="Suspend this subscriber?" onChange={(e) => setBlock({ ...block, text: e.target.value })} />
-          <span className="small muted">Asked before the button sends. An environment with a colour, or marked as production, asks even without text. Settings can turn off the production question.</span>
-        </label>
+          <Input type="text" value={block.text ?? ""} placeholder="Suspend this subscriber?" onChange={(e) => setBlock({ ...block, text: e.target.value })} />
+          <span className="small muted font-normal">Asked before the button sends. An environment with a colour, or marked as production, asks even without text. Settings can turn off the production question.</span>
+        </Label>
       )}
       {block.type === "json" && <p className="small muted">A JSON block shows the response as it came. There is nothing to format.</p>}
       {block.type === "image" && <p className="small muted">An Image block shows the image the request returns (a response whose Content-Type is image/…).</p>}
       {block.type === "text" && <TextPattern block={block} setBlock={setBlock} result={call ? state.results[call.id] : undefined} />}
       {block.type === "number" && (
-        <label className="field">
+        <Label className="field flex-col items-stretch gap-1">
           Unit
-          <input type="text" value={block.text ?? ""} placeholder="USD, GB, days…" onChange={(e) => setBlock({ ...block, text: e.target.value })} />
-        </label>
+          <Input type="text" value={block.text ?? ""} placeholder="USD, GB, days…" onChange={(e) => setBlock({ ...block, text: e.target.value })} />
+        </Label>
       )}
       {usesFields(block.type) && block.type !== "json" && (
         <>
@@ -1307,21 +1354,21 @@ function TextPattern({ block, setBlock, result }: { block: ToolBlock; setBlock: 
   const found = useResponseText(result, block.pattern, PATTERN_PREVIEW_DELAY_MS);
   const shown = result ? found : undefined;
   return (
-    <label className="field">
+    <Label className="field flex-col items-stretch gap-1">
       Pattern (optional)
-      <input type="text" className="mono" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
-      <span className="small muted">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
+      <Input type="text" className="mono text-xs" value={block.pattern ?? ""} placeholder="Order (\d+) shipped" onChange={(e) => setBlock({ ...block, pattern: e.target.value })} spellCheck={false} />
+      <span className="small muted font-normal">A regular expression; ^ and $ match at each line. The block shows its first match, or the part in its first ( ) when it has one. Empty shows the whole response.</span>
       {shown === null && (
-        <span className="small muted" role="status">
+        <span className="small muted font-normal" role="status">
           Trying the pattern…
         </span>
       )}
       {shown && (
-        <span className={`small ${shown.ok ? "" : "tone-warn"}`} role="status">
+        <span className={`small font-normal ${shown.ok ? "" : "tone-warn"}`} role="status">
           {shown.ok ? `Shows: ${String(shown.value).slice(0, 200)}` : emptyMessage(shown.reason)}
         </span>
       )}
-    </label>
+    </Label>
   );
 }
 
@@ -1330,22 +1377,27 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
   return (
     <li className="cd-format-row">
       <div className="cd-format-main">
-        <input type="text" value={f.label} aria-label={`${column ? "Column heading" : "Label"} for ${f.path}`} placeholder={f.path} onChange={(e) => setBlock(updateField(block, i, { label: e.target.value }))} />
-        <select value={f.format} aria-label={`Format of ${f.path}`} onChange={(e) => setBlock(updateField(block, i, { format: e.target.value as FieldFormat }))}>
-          {FIELD_FORMATS.map((fm) => (
-            <option key={fm} value={fm}>
-              {FORMAT_LABELS[fm]}
-            </option>
-          ))}
-        </select>
+        <Input type="text" className="h-8 text-xs" value={f.label} aria-label={`${column ? "Column heading" : "Label"} for ${f.path}`} placeholder={f.path} onChange={(e) => setBlock(updateField(block, i, { label: e.target.value }))} />
+        <Select value={f.format} onValueChange={(v) => setBlock(updateField(block, i, { format: v as FieldFormat }))}>
+          <SelectTrigger className="w-auto min-w-[7rem]" aria-label={`Format of ${f.path}`}>
+            <SelectValue>{FORMAT_LABELS[f.format]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {FIELD_FORMATS.map((fm) => (
+              <SelectItem key={fm} value={fm}>
+                {FORMAT_LABELS[fm]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {count > 1 && (
           <span className="cd-move">
-            <button type="button" className="icon-btn" disabled={i === 0} aria-label={`Move ${f.label || f.path} up`} onClick={() => setBlock(moveField(block, i, i - 1))}>
+            <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" disabled={i === 0} aria-label={`Move ${f.label || f.path} up`} onClick={() => setBlock(moveField(block, i, i - 1))}>
               <ArrowUpIcon />
-            </button>
-            <button type="button" className="icon-btn" disabled={i === count - 1} aria-label={`Move ${f.label || f.path} down`} onClick={() => setBlock(moveField(block, i, i + 1))}>
+            </Button>
+            <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" disabled={i === count - 1} aria-label={`Move ${f.label || f.path} down`} onClick={() => setBlock(moveField(block, i, i + 1))}>
               <ArrowDownIcon />
-            </button>
+            </Button>
           </span>
         )}
       </div>
@@ -1355,11 +1407,11 @@ function FieldRow({ f, i, count, sample, value, block, setBlock, from }: { f: Bl
         {sample !== undefined && <span> shows {value}</span>}
       </div>
       {column && (
-        <label className="check small cd-column-show">
-          <input type="checkbox" checked={f.hidden !== true} disabled={f.hidden !== true && block.fields.filter((x) => x.hidden !== true).length <= 1} onChange={(e) => setBlock(setFieldHidden(block, i, !e.target.checked))} />
+        <Label className="check small cd-column-show flex items-center gap-2 font-normal">
+          <Checkbox checked={f.hidden !== true} disabled={f.hidden !== true && block.fields.filter((x) => x.hidden !== true).length <= 1} onCheckedChange={(checked) => setBlock(setFieldHidden(block, i, checked !== true))} />
           Show this column
           <span className="muted"> Hidden columns stay here and are left out of the table. An expanded row still shows the value.</span>
-        </label>
+        </Label>
       )}
       {f.list?.item?.kind !== "rows" && blockTakesRules(block.type) && <FormatRulesEditor rules={f.rules ?? []} onChange={(next) => setBlock(setFieldRules(block, i, next))} name={f.label || f.path} />}
       {f.list?.item?.kind === "rows" && <RowsColumnFormat f={f} i={i} block={block} setBlock={setBlock} />}
@@ -1377,14 +1429,19 @@ function RowsColumnFormat({ f, i, block, setBlock }: { f: BlockField; i: number;
       {item.columns.map((c, j) => (
         <li key={`${j}:${c.path}`} className="cd-format-row">
           <div className="cd-format-main">
-            <input type="text" value={c.label} aria-label={`Column heading for ${c.path}`} placeholder={c.path === "$" ? "Value" : c.path} onChange={(e) => change(j, { label: e.target.value })} />
-            <select value={c.format} aria-label={`Format of column ${c.path}`} onChange={(e) => change(j, { format: e.target.value as FieldFormat })}>
-              {FIELD_FORMATS.map((fm) => (
-                <option key={fm} value={fm}>
-                  {FORMAT_LABELS[fm]}
-                </option>
-              ))}
-            </select>
+            <Input type="text" className="h-8 text-xs" value={c.label} aria-label={`Column heading for ${c.path}`} placeholder={c.path === "$" ? "Value" : c.path} onChange={(e) => change(j, { label: e.target.value })} />
+            <Select value={c.format} onValueChange={(v) => change(j, { format: v as FieldFormat })}>
+              <SelectTrigger className="w-auto min-w-[7rem]" aria-label={`Format of column ${c.path}`}>
+                <SelectValue>{FORMAT_LABELS[c.format]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {FIELD_FORMATS.map((fm) => (
+                  <SelectItem key={fm} value={fm}>
+                    {FORMAT_LABELS[fm]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="cd-format-hint small muted">
             <code className="mono">{c.path}</code>
@@ -1410,28 +1467,33 @@ function ColourMapEditor({ block, setBlock, sample }: { block: ToolBlock; setBlo
       <p className="small muted">Each value the status can have, and the colour of its badge. Anything not listed is grey.</p>
       {rows.map((r, i) => (
         <div key={i} className="cd-colour-row">
-          <input type="text" value={r.value} placeholder="active" aria-label="Status value" onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
-          <select value={r.colour} aria-label={`Colour for ${r.value || "value"}`} onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, colour: e.target.value as BadgeColour } : x)))}>
-            {BADGE_COLOURS.map((c) => (
-              <option key={c} value={c}>
-                {c[0].toUpperCase() + c.slice(1)}
-              </option>
-            ))}
-          </select>
+          <Input type="text" className="h-8 text-xs" value={r.value} placeholder="active" aria-label="Status value" onChange={(e) => commit(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+          <Select value={r.colour} onValueChange={(v) => commit(rows.map((x, j) => (j === i ? { ...x, colour: v as BadgeColour } : x)))}>
+            <SelectTrigger className="w-auto min-w-[6.5rem]" aria-label={`Colour for ${r.value || "value"}`}>
+              <SelectValue>{r.colour[0].toUpperCase() + r.colour.slice(1)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {BADGE_COLOURS.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c[0].toUpperCase() + c.slice(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span className={`tool-badge badge-${r.colour}`}>{r.value || "…"}</span>
-          <button type="button" className="icon-btn" aria-label={`Remove ${r.value || "value"}`} onClick={() => commit(rows.filter((_, j) => j !== i))}>
+          <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove ${r.value || "value"}`} onClick={() => commit(rows.filter((_, j) => j !== i))}>
             <CloseIcon />
-          </button>
+          </Button>
         </div>
       ))}
       <div className="cd-colour-add">
-        <button type="button" className="secondary" onClick={() => setRows([...rows, { value: "", colour: "green" }])}>
+        <Button type="button" variant="secondary" size="sm" className="secondary" onClick={() => setRows([...rows, { value: "", colour: "green" }])}>
           Add a value
-        </button>
+        </Button>
         {suggestion && !rows.some((r) => r.value.toLowerCase() === suggestion.toLowerCase()) && (
-          <button type="button" className="link-btn small" onClick={() => commit([...rows, { value: suggestion, colour: "green" }])}>
+          <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => commit([...rows, { value: suggestion, colour: "green" }])}>
             Add “{suggestion}” from the answer
-          </button>
+          </Button>
         )}
       </div>
     </fieldset>
@@ -1447,22 +1509,32 @@ function StepInput({ work, setWork, block, setBlock }: WorkProps & { block: Tool
   };
   return (
     <div className="cd-pane">
-      <label className="field">
+      <Label className="field flex-col items-stretch gap-1">
         Which input does this box edit?
-        <select value={block.inputName ?? ""} onChange={(e) => (e.target.value === "__new" ? createInput() : setBlock({ ...block, inputName: e.target.value || undefined }))}>
-          <option value="">(choose an input)</option>
-          {work.inputs.map((i) => (
-            <option key={i.name} value={i.name}>
-              {i.label || i.name}
-            </option>
-          ))}
-          <option value="__new">New input…</option>
-        </select>
-      </label>
-      <label className="field">
+        <Select value={block.inputName || NONE_VALUE} onValueChange={(v) => (v === "__new" ? createInput() : setBlock({ ...block, inputName: v === NONE_VALUE ? undefined : v }))}>
+          <SelectTrigger>
+            <SelectValue>
+              {(() => {
+                const inp = work.inputs.find((i) => i.name === block.inputName);
+                return inp ? inp.label || inp.name : "(choose an input)";
+              })()}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE_VALUE}>(choose an input)</SelectItem>
+            {work.inputs.map((i) => (
+              <SelectItem key={i.name} value={i.name}>
+                {i.label || i.name}
+              </SelectItem>
+            ))}
+            <SelectItem value="__new">New input…</SelectItem>
+          </SelectContent>
+        </Select>
+      </Label>
+      <Label className="field flex-col items-stretch gap-1">
         Heading (optional)
-        <input type="text" value={block.title} onChange={(e) => setBlock({ ...block, title: e.target.value })} />
-      </label>
+        <Input type="text" value={block.title} onChange={(e) => setBlock({ ...block, title: e.target.value })} />
+      </Label>
       <p className="small muted">Name, label, dropdown choices and default are edited in the tool's Settings.</p>
     </div>
   );
@@ -1471,14 +1543,14 @@ function StepInput({ work, setWork, block, setBlock }: WorkProps & { block: Tool
 function StepNote({ block, setBlock }: { block: ToolBlock; setBlock: (b: ToolBlock) => void }) {
   return (
     <div className="cd-pane">
-      <label className="field">
+      <Label className="field flex-col items-stretch gap-1">
         Heading (optional)
-        <input type="text" value={block.title} onChange={(e) => setBlock({ ...block, title: e.target.value })} autoFocus />
-      </label>
-      <label className="field">
+        <Input type="text" value={block.title} onChange={(e) => setBlock({ ...block, title: e.target.value })} autoFocus />
+      </Label>
+      <Label className="field flex-col items-stretch gap-1">
         Text
-        <textarea rows={5} value={block.text ?? ""} onChange={(e) => setBlock({ ...block, text: e.target.value })} />
-      </label>
+        <Textarea rows={5} value={block.text ?? ""} onChange={(e) => setBlock({ ...block, text: e.target.value })} />
+      </Label>
     </div>
   );
 }

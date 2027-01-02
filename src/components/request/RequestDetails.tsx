@@ -1,6 +1,8 @@
 import { useRef } from "react";
+import { Pencil } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSlidingUnderline } from "../useTabMotion";
-import { PencilIcon } from "../shell/Icons";
 import type { DetailsTab } from "../../lib/requestSummary";
 
 export const TAB_LABELS: Record<DetailsTab, string> = { params: "Params", auth: "Auth", headers: "Headers", body: "Body", scripts: "Scripts" };
@@ -28,48 +30,50 @@ export function RequestTabs({ tabs, active, onTab, panelId, marks, warnings, cha
   const strip = useRef<HTMLDivElement>(null);
   useSlidingUnderline(strip, active);
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const i = tabs.indexOf(active);
-    let to = -1;
-    if (e.key === "ArrowRight") to = (i + 1) % tabs.length;
-    else if (e.key === "ArrowLeft") to = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = tabs.length - 1;
-    if (to < 0) return;
-    e.preventDefault();
-    onTab(tabs[to]);
-    requestAnimationFrame(() => strip.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus());
-  };
-
   return (
     <div className="req-tabs">
-      <div className="tabs slide" role="tablist" aria-label="Request" ref={strip} onKeyDown={onKeyDown}>
-        {tabs.map((t) => (
-          <button
-            key={t}
-            id={tabDomId(panelId, t)}
-            role="tab"
-            aria-selected={active === t}
-            aria-controls={panelId}
-            tabIndex={active === t ? 0 : -1}
-            className={active === t ? "active" : ""}
-            onClick={() => onTab(t)}
-          >
-            {TAB_LABELS[t]}
-            {marks[t] && (
-              <span className={`req-details-mark mark-${t} ${warnings?.[t] ? "warn" : ""}`} title={warnings?.[t]}>
-                {marks[t]}
-              </span>
-            )}
-            {changed?.[t] && (
-              <span className="req-details-mark changed" title="Changed in this case">
-                <PencilIcon size={11} />
-                <span className="visually-hidden"> changed in this case</span>
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs variant="underline" value={active} onValueChange={(v) => onTab(v as DetailsTab)} className="h-full gap-0">
+        <TabsList
+          ref={strip}
+          className="tabs slide h-full w-fit border-b-0"
+          aria-label="Request"
+        >
+          {tabs.map((t) => (
+            <TabsTrigger
+              key={t}
+              value={t}
+              id={tabDomId(panelId, t)}
+              aria-controls={panelId}
+              className={active === t ? "active" : undefined}
+            >
+              {TAB_LABELS[t]}
+              {marks[t] &&
+                (typeof marks[t] === "string" || typeof marks[t] === "number" ? (
+                  <Badge
+                    variant={warnings?.[t] ? "warning" : "secondary"}
+                    className={`req-details-mark mark-${t} ${warnings?.[t] ? "warn" : ""} border-0 bg-secondary/70 px-1.5 py-0 text-[10px] leading-tight text-muted-foreground`}
+                    title={warnings?.[t]}
+                  >
+                    {marks[t]}
+                  </Badge>
+                ) : (
+                  <span
+                    className={`req-details-mark mark-${t} mark-dot ${warnings?.[t] ? "warn" : ""}`}
+                    title={warnings?.[t]}
+                  >
+                    {marks[t]}
+                  </span>
+                ))}
+              {changed?.[t] && (
+                <span className="req-details-mark changed" title="Changed in this case">
+                  <Pencil className="size-2.5" aria-hidden />
+                  <span className="visually-hidden"> changed in this case</span>
+                </span>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       {end && <div className="req-tabs-end">{end}</div>}
     </div>
   );

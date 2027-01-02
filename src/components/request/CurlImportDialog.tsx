@@ -1,4 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Terminal } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import type { CertificateEntry } from "../../lib/certificates";
 import { detectDialect, parseCurl, type CurlCommand, type CurlDialect, type CurlParse } from "../../lib/curlImport";
 import { matchVariables, type VarSwap } from "../../lib/curlVariables";
@@ -8,11 +31,9 @@ import { currentMasker } from "../../lib/secrets";
 import { tokenPreview } from "../../lib/secretsUi";
 import type { KeyValue, RequestDef } from "../../lib/types";
 import { destKey, DestinationPicker, NEW_COLLECTION, parseKey, type DestinationChoice } from "../CollectionDialogs";
-import { Modal } from "../shell/Modal";
 import { RevealButton } from "../shell/RevealButton";
 import { WithPlaceholders } from "./RequestEditor";
 import "./curlImport.css";
-import { ArrowRightIcon, CloseIcon, TerminalIcon } from "../shell/Icons";
 import { formatDate } from "../../lib/format";
 
 /** What the person chose in the dialog. App turns it into tabs and saved requests. */
@@ -89,10 +110,18 @@ function Preview({ def, command, name, onName, mask }: { def: RequestDef; comman
   const token = auth.type === "bearer" ? tokenPreview(auth.token, tokenShown) : null;
   return (
     <>
-      <label className="curl-name">
-        <span className="muted">Name</span>
-        <input value={name} onChange={(e) => onName(e.target.value)} aria-label="Request name" />
-      </label>
+      <div className="curl-name">
+        <Label htmlFor="curl-req-name" className="w-12 shrink-0 text-muted-foreground font-normal">
+          Name
+        </Label>
+        <Input
+          id="curl-req-name"
+          value={name}
+          onChange={(e) => onName(e.target.value)}
+          aria-label="Request name"
+          className="flex-1 h-8"
+        />
+      </div>
       <div className="curl-url mono">
         <span className={`method m-${def.method.toLowerCase()}`}>{def.method}</span>
         <span className="curl-url-text">
@@ -163,6 +192,7 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
   const [editing, setEditing] = useState(false);
   const [names, setNames] = useState<Record<number, string>>({});
   const [skipped, setSkipped] = useState<Record<number, boolean>>({});
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const debounced = useDebounced(text, 150);
   const detected = useMemo(() => detectDialect(debounced), [debounced]);
@@ -214,14 +244,17 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
   const varsBox =
     anySwaps && env ? (
       <div className="curl-vars">
-        <label className="check-row">
-          <input type="checkbox" checked={useVars} onChange={(e) => setUseVars(e.target.checked)} /> <strong>Use {envName} variables where the values match</strong>
-        </label>
+        <Label className="check-row cursor-pointer font-normal">
+          <Checkbox checked={useVars} onCheckedChange={(c) => setUseVars(c === true)} />
+          <strong>Use {envName} variables where the values match</strong>
+        </Label>
         {useVars && (
           <ul className="curl-swaps mono">
             {[...new Map(okCommands.flatMap(({ e }) => swapsFor(e).swaps).map((s) => [s.name, s])).values()].map((s) => (
               <li key={s.name}>
-                <span className="muted curl-swap-from">{s.secret ? "••••••" : mask(s.value)}</span> <span className="muted"><ArrowRightIcon size={12} label="→" /></span> <span className="curl-var">{`{{${s.name}}}`}</span>
+                <span className="muted curl-swap-from">{s.secret ? "••••••" : mask(s.value)}</span>{" "}
+                <ArrowRight className="inline size-3 text-muted-foreground" aria-label="→" />{" "}
+                <span className="curl-var">{`{{${s.name}}}`}</span>
               </li>
             ))}
           </ul>
@@ -234,207 +267,243 @@ export function CurlImportDialog({ initialText, initialOpenIn, initialDest, save
     <div className="curl-foot">
       {multi ? (
         <>
-          <span className="muted">Put them</span>
-          <div className="segmented" role="group" aria-label="Put them" onClick={onEdit}>
-            <button className={place === "tabs" ? "on" : ""} onClick={() => setPlace("tabs")}>
-              In {chosen.length} new tab{chosen.length === 1 ? "" : "s"}
-            </button>
-            <button className={place === "collection" ? "on" : ""} onClick={() => setPlace("collection")}>
-              In a collection
-            </button>
-          </div>
+          <span className="text-xs text-muted-foreground">Put them</span>
+          <Tabs variant="segmented" size="sm" value={place} onValueChange={(v) => { onEdit(); setPlace(v as "tabs" | "collection"); }} className="gap-0">
+            <TabsList aria-label="Put them">
+              <TabsTrigger value="tabs" className="px-2">
+                In {chosen.length} new tab{chosen.length === 1 ? "" : "s"}
+              </TabsTrigger>
+              <TabsTrigger value="collection" className="px-2">
+                In a collection
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
           {place === "collection" && (
             <>
               <DestinationPicker compact collections={collections} value={target} onChange={setTarget} newName={newCollection} onNewNameChange={setNewCollection} />
-              <span className="muted">folder</span>
-              <input value={folderName} onChange={(e) => setFolderName(e.target.value)} aria-label="New folder name" className="curl-folder" placeholder="(none)" />
+              <span className="text-xs text-muted-foreground">folder</span>
+              <Input value={folderName} onChange={(e) => setFolderName(e.target.value)} aria-label="New folder name" className="curl-folder h-7 text-xs" placeholder="(none)" />
             </>
           )}
         </>
       ) : (
         <>
-          <span className="muted">Open in</span>
-          <div className="segmented" role="group" aria-label="Open in" onClick={onEdit}>
-            <button className={openIn === "new" ? "on" : ""} onClick={() => setOpenIn("new")}>
-              New tab
-            </button>
-            <button className={openIn === "active" ? "on" : ""} onClick={() => setOpenIn("active")}>
-              This tab
-            </button>
-          </div>
+          <span className="text-xs text-muted-foreground">Open in</span>
+          <Tabs variant="segmented" size="sm" value={openIn} onValueChange={(v) => { onEdit(); setOpenIn(v as "new" | "active"); }} className="gap-0">
+            <TabsList aria-label="Open in">
+              <TabsTrigger value="new" className="px-2">
+                New tab
+              </TabsTrigger>
+              <TabsTrigger value="active" className="px-2">
+                This tab
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
           <span className="curl-foot-sep" aria-hidden="true" />
-          <label className="check-row" title={openIn === "active" ? "Pick New tab to also save the request" : undefined}>
-            <input type="checkbox" checked={save && openIn === "new"} disabled={openIn === "active"} onChange={(e) => setSave(e.target.checked)} /> Save to
-          </label>
+          <Label className="check-row cursor-pointer text-xs font-normal" title={openIn === "active" ? "Pick New tab to also save the request" : undefined}>
+            <Checkbox checked={save && openIn === "new"} disabled={openIn === "active"} onCheckedChange={(c) => setSave(c === true)} /> Save to
+          </Label>
           <DestinationPicker compact disabled={!save || openIn === "active"} collections={collections} value={target} onChange={setTarget} newName={newCollection} onNewNameChange={setNewCollection} />
         </>
       )}
       <span className="curl-foot-gap" />
-      <span className="curl-foot-actions">
-        <button className="secondary" onClick={onClose}>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onClose}>
           Cancel
-        </button>
-        <button className="secondary" onClick={submit} disabled={!canCreate}>
+        </Button>
+        <Button variant="primary" size="sm" className="curl-create-btn" onClick={submit} disabled={!canCreate}>
           {multi ? `Create ${chosen.length} request${chosen.length === 1 ? "" : "s"}` : "Create request"}
-        </button>
-      </span>
+        </Button>
+      </div>
     </div>
   );
 
   return (
-    <Modal label="Import from cURL" onClose={onClose} onChange={onEdit} className="curl-modal">
-      <div className="modal-head">
-        <h3>Import from cURL</h3>
-        {multi ? <span className="curl-count">{entries.length} commands found</span> : <span className="muted small">Paste one or more curl commands. Bash and Windows cmd styles both work.</span>}
-        <span className="curl-foot-gap" />
-        {multi && (
-          <button className="secondary" onClick={() => setEditing((e) => !e)}>
-            {editing ? "Show list" : "Edit text"}
-          </button>
-        )}
-        <button className="icon-btn" onClick={onClose} aria-label="Close">
-          <CloseIcon />
-        </button>
-      </div>
-
-      {showList ? (
-        <div className="curl-body curl-multi">
-          <span className="curl-label">Each command becomes one request</span>
-          <table className="curl-table">
-            <thead>
-              <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    aria-label="Select all"
-                    checked={okCommands.length > 0 && chosen.length === okCommands.length}
-                    onChange={(e) => setSkipped(Object.fromEntries(okCommands.map(({ i }) => [i, !e.target.checked])))}
-                  />
-                </th>
-                <th>Method</th>
-                <th>URL</th>
-                <th>Name</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((e, i) =>
-                e.ok ? (
-                  <tr key={i}>
-                    <td>
-                      <input type="checkbox" aria-label={`Include ${i + 1}`} checked={!skipped[i]} onChange={(ev) => setSkipped((s) => ({ ...s, [i]: !ev.target.checked }))} />
-                    </td>
-                    <td className={`mono method m-${e.def.method.toLowerCase()}`}>{e.def.method}</td>
-                    <td className="mono curl-cell-url" title={e.def.url}>
-                      <WithPlaceholders text={mask((useVars ? swapsFor(e).def : e.def).url)} />
-                    </td>
-                    <td>
-                      <input value={names[i] ?? e.def.name} onChange={(ev) => setNames((n) => ({ ...n, [i]: ev.target.value }))} aria-label={`Name ${i + 1}`} />
-                    </td>
-                    <td className={e.notes.some((n) => n.level === "warn") ? "curl-note-count" : "muted"}>
-                      {e.notes.filter((n) => n.level === "warn").length > 0 ? `${e.notes.filter((n) => n.level === "warn").length} note${e.notes.filter((n) => n.level === "warn").length === 1 ? "" : "s"}` : "–"}
-                    </td>
-                  </tr>
-                ) : (
-                  <tr key={i} className="curl-row-bad">
-                    <td />
-                    <td colSpan={4} className="curl-bad">
-                      Line {e.line}: {e.error}
-                    </td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-          <div className="curl-multi-lower">
-            <div className="curl-card">
-              {okCommands.some(({ e }) => e.notes.some((n) => n.level === "warn")) ? (
-                okCommands
-                  .filter(({ e }) => e.notes.some((n) => n.level === "warn"))
-                  .map(({ e, i }) => (
-                    <div key={i}>
-                      <strong>{names[i] ?? e.def.name} · notes</strong>
-                      <CommandNotes command={{ ...e, notes: e.notes.filter((n) => n.level === "warn") }} />
-                    </div>
-                  ))
-              ) : (
-                <span className="muted">No notes.</span>
-              )}
-            </div>
-            {varsBox && <div className="curl-card">{varsBox}</div>}
-          </div>
-          {parsed?.ok && parsed.skipped.length > 0 && (
-            <div className="muted small">
-              Skipped lines between the commands: <span className="mono">{parsed.skipped.join("  ·  ")}</span>
-            </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        className="curl-modal w-[min(1120px,96vw)] sm:max-w-[1120px] h-[min(560px,84vh)] p-0 flex flex-col gap-0 overflow-hidden"
+        aria-label="Import from cURL"
+        onChange={onEdit}
+        onOpenAutoFocus={(e) => {
+          if (!showList) {
+            e.preventDefault();
+            textareaRef.current?.focus();
+          }
+        }}
+      >
+        <DialogHeader className="flex-row items-center gap-3.5 px-5 py-3.5 pr-12 border-b border-border/80 space-y-0">
+          <DialogTitle className="shrink-0">Import from cURL</DialogTitle>
+          {multi ? (
+            <Badge variant="secondary" className="shrink-0">
+              {entries.length} commands found
+            </Badge>
+          ) : (
+            <DialogDescription className="border-l border-border/80 pl-3.5 text-xs truncate">
+              Paste one or more curl commands. Bash and Windows cmd styles both work.
+            </DialogDescription>
           )}
-          <div className="muted small">
-            Commands are split where a new line starts with <span className="mono">curl</span>. Shell lines between them (like <span className="mono">export TOKEN=…</span> or comments) are skipped.
-          </div>
-        </div>
-      ) : (
-        <div className="curl-body curl-split">
-          <div className="curl-pane">
-            <div className="curl-pane-head">
-              <span className="curl-label">Command</span>
-              <span className="curl-foot-gap" />
-              <span className="muted small">Read as</span>
-              <div className="segmented" role="group" aria-label="Read as" onClick={onEdit}>
-                <button className={readAs === "auto" ? "on" : ""} onClick={() => setReadAs("auto")}>
-                  Auto · {dialectLabel}
-                </button>
-                <button className={readAs === "bash" ? "on" : ""} onClick={() => setReadAs("bash")}>
-                  Bash
-                </button>
-                <button className={readAs === "cmd" ? "on" : ""} onClick={() => setReadAs("cmd")}>
-                  cmd
-                </button>
-              </div>
+          <span className="curl-foot-gap" />
+          {multi && (
+            <Button variant="outline" size="sm" onClick={() => setEditing((e) => !e)}>
+              {editing ? "Show list" : "Edit text"}
+            </Button>
+          )}
+        </DialogHeader>
+
+        {showList ? (
+          <div className="flex-1 min-h-0 overflow-auto flex flex-col gap-3 px-5 py-4">
+            <span className="curl-label">Each command becomes one request</span>
+            <div className="rounded-md border border-border overflow-hidden">
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        aria-label="Select all"
+                        checked={okCommands.length > 0 && chosen.length === okCommands.length}
+                        onCheckedChange={(c) => setSkipped(Object.fromEntries(okCommands.map(({ i }) => [i, c !== true])))}
+                      />
+                    </TableHead>
+                    <TableHead className="w-20">Method</TableHead>
+                    <TableHead>URL</TableHead>
+                    <TableHead className="w-52">Name</TableHead>
+                    <TableHead className="w-20">Notes</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {entries.map((e, i) =>
+                    e.ok ? (
+                      <TableRow key={i}>
+                        <TableCell>
+                          <Checkbox
+                            aria-label={`Include ${i + 1}`}
+                            checked={!skipped[i]}
+                            onCheckedChange={(c) => setSkipped((s) => ({ ...s, [i]: c !== true }))}
+                          />
+                        </TableCell>
+                        <TableCell className={`mono method m-${e.def.method.toLowerCase()}`}>{e.def.method}</TableCell>
+                        <TableCell className="mono curl-cell-url" title={e.def.url}>
+                          <WithPlaceholders text={mask((useVars ? swapsFor(e).def : e.def).url)} />
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            value={names[i] ?? e.def.name}
+                            onChange={(ev) => setNames((n) => ({ ...n, [i]: ev.target.value }))}
+                            aria-label={`Name ${i + 1}`}
+                            className="h-7 text-xs"
+                          />
+                        </TableCell>
+                        <TableCell className={e.notes.some((n) => n.level === "warn") ? "curl-note-count" : "muted"}>
+                          {e.notes.filter((n) => n.level === "warn").length > 0 ? `${e.notes.filter((n) => n.level === "warn").length} note${e.notes.filter((n) => n.level === "warn").length === 1 ? "" : "s"}` : "–"}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      <TableRow key={i} className="curl-row-bad">
+                        <TableCell />
+                        <TableCell colSpan={4} className="curl-bad">
+                          Line {e.line}: {e.error}
+                        </TableCell>
+                      </TableRow>
+                    ),
+                  )}
+                </TableBody>
+              </Table>
             </div>
-            <textarea
-              className={`curl-text mono ${error ? "bad" : ""}`}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              aria-label="cURL command"
-              spellCheck={false}
-              autoFocus
-              data-autofocus
-              placeholder={"curl 'https://api.example.com/v1/items' \\\n  -H 'Accept: application/json'"}
-            />
-            <div className="muted small">Tip: in Chrome or Edge DevTools, right-click a request and choose Copy › Copy as cURL.</div>
-          </div>
-          <div className="curl-pane curl-preview">
-            {error ? (
-              <div className="curl-error" role="alert">
-                <strong>{error.title}</strong>
-                <span>{error.body}</span>
+            <div className="curl-multi-lower">
+              <div className="curl-card">
+                {okCommands.some(({ e }) => e.notes.some((n) => n.level === "warn")) ? (
+                  okCommands
+                    .filter(({ e }) => e.notes.some((n) => n.level === "warn"))
+                    .map(({ e, i }) => (
+                      <div key={i}>
+                        <strong>{names[i] ?? e.def.name} · notes</strong>
+                        <CommandNotes command={{ ...e, notes: e.notes.filter((n) => n.level === "warn") }} />
+                      </div>
+                    ))
+                ) : (
+                  <span className="muted">No notes.</span>
+                )}
               </div>
-            ) : singleFail ? (
-              <div className="curl-error" role="alert">
-                <strong>Can't use this command</strong>
-                <span>{singleFail}</span>
-              </div>
-            ) : single && singleDef ? (
-              <>
-                <span className="curl-label">Preview: the request that will be created</span>
-                <Preview def={singleDef} command={single.e} name={names[single.i] ?? single.e.def.name} onName={(n) => setNames({ [single.i]: n })} mask={mask} />
-                {varsBox}
-              </>
-            ) : multi ? (
-              <div className="muted">
-                {entries.length} commands found. <button className="link-btn" onClick={() => setEditing(false)}>Show list</button>
-              </div>
-            ) : (
-              <div className="curl-empty">
-                <TerminalIcon size={20} className="curl-empty-icon" />
-                <strong className="curl-empty-title">Request preview</strong>
-                <span className="muted small">Paste a cURL command to inspect the request here.</span>
+              {varsBox && <div className="curl-card">{varsBox}</div>}
+            </div>
+            {parsed?.ok && parsed.skipped.length > 0 && (
+              <div className="muted small">
+                Skipped lines between the commands: <span className="mono">{parsed.skipped.join("  ·  ")}</span>
               </div>
             )}
+            <div className="muted small">
+              Commands are split where a new line starts with <span className="mono">curl</span>. Shell lines between them (like <span className="mono">export TOKEN=…</span> or comments) are skipped.
+            </div>
           </div>
-        </div>
-      )}
-      {footer}
-    </Modal>
+        ) : (
+          <div className="flex-1 min-h-0 flex curl-split">
+            <div className="curl-pane">
+              <div className="curl-pane-head">
+                <span className="curl-label">Command</span>
+                <span className="curl-foot-gap" />
+                <span className="text-xs text-muted-foreground">Read as</span>
+                <Tabs variant="segmented" size="sm" value={readAs} onValueChange={(v) => { onEdit(); setReadAs(v as ReadAs); }} className="gap-0">
+                  <TabsList aria-label="Read as">
+                    <TabsTrigger value="auto" className="px-2">
+                      Auto · {dialectLabel}
+                    </TabsTrigger>
+                    <TabsTrigger value="bash" className="px-2">
+                      Bash
+                    </TabsTrigger>
+                    <TabsTrigger value="cmd" className="px-2">
+                      cmd
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+              <Textarea
+                ref={textareaRef}
+                className={`curl-text mono flex-1 min-h-[160px] resize-none text-xs leading-relaxed ${error ? "bad border-destructive" : ""}`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                aria-label="cURL command"
+                spellCheck={false}
+                autoFocus
+                placeholder={"curl 'https://api.example.com/v1/items' \\\n  -H 'Accept: application/json'"}
+              />
+              <div className="muted small">Tip: in Chrome or Edge DevTools, right-click a request and choose Copy › Copy as cURL.</div>
+            </div>
+            <div className="curl-pane curl-preview">
+              {error ? (
+                <div className="curl-error" role="alert">
+                  <strong>{error.title}</strong>
+                  <span>{error.body}</span>
+                </div>
+              ) : singleFail ? (
+                <div className="curl-error" role="alert">
+                  <strong>Can't use this command</strong>
+                  <span>{singleFail}</span>
+                </div>
+              ) : single && singleDef ? (
+                <>
+                  <span className="curl-label">Preview: the request that will be created</span>
+                  <Preview def={singleDef} command={single.e} name={names[single.i] ?? single.e.def.name} onName={(n) => setNames({ [single.i]: n })} mask={mask} />
+                  {varsBox}
+                </>
+              ) : multi ? (
+                <div className="muted text-sm">
+                  {entries.length} commands found.{" "}
+                  <Button variant="link" size="xs" className="h-auto p-0" onClick={() => setEditing(false)}>
+                    Show list
+                  </Button>
+                </div>
+              ) : (
+                <div className="curl-empty">
+                  <Terminal className="size-5 text-muted-foreground/75 mb-1" aria-hidden />
+                  <strong className="curl-empty-title">Request preview</strong>
+                  <span className="muted small">Paste a cURL command to inspect the request here.</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {footer}
+      </DialogContent>
+    </Dialog>
   );
 }

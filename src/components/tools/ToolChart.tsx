@@ -7,6 +7,8 @@ import { chartScene, type SceneEl } from "../../lib/tools/chartSvg";
 import { metricChartData, metricEmptyMessage, metricSourceOf, resolveMetric } from "../../lib/tools/chartMetric";
 import type { SessionState } from "../../lib/tools/session";
 import type { CallResult, Tool, ToolBlock, ToolCall } from "../../lib/tools/types";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMetricHistory } from "./useMetricHistory";
 
 /** A Chart block in Use mode. It only draws what chartLayout worked out; the geometry is tested in lib/tools/chartLayout.test.ts. */
@@ -154,43 +156,43 @@ export function Chart({ data, title }: { data: ChartData; title: string }) {
         {layout.drawn.shown < layout.drawn.total && <p className="muted small chart-note">Drawn from {layout.drawn.total.toLocaleString()} points: the highest and lowest value in each pixel column.</p>}
         {data.skipped > 0 && <p className="muted small chart-note">{data.skipped.toLocaleString()} {data.skipped === 1 ? "item has" : "items have"} no {data.xLabel} and {data.skipped === 1 ? "is" : "are"} left out.</p>}
         {n > 0 && (
-          <button type="button" className="link-btn small" aria-pressed={asTable} aria-controls={tableId} onClick={() => setAsTable((v) => !v)}>
+          <Button type="button" variant="link" size="xs" className="link-btn small" aria-pressed={asTable} aria-controls={tableId} onClick={() => setAsTable((v) => !v)}>
             {asTable ? "Hide table" : "Show as table"}
-          </button>
+          </Button>
         )}
       </div>
       {asTable && (
-        <div className="chart-table-wrap" id={tableId}>
-          <table className="chart-table">
-            <caption>{summary}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{data.xLabel}</th>
+        <div className="chart-table-wrap rounded-md border border-border" id={tableId}>
+          <Table className="chart-table">
+            <TableCaption className="px-3 pb-2 text-left">{summary}</TableCaption>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">{data.xLabel}</TableHead>
                 {data.series.map((s, i) => (
-                  <th key={i} scope="col">
+                  <TableHead key={i} scope="col">
                     {s.label}
-                  </th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.points.slice(0, tableRows).map((_, i) => {
                 const t = tooltipAt(data, i)!;
                 return (
-                  <tr key={i}>
-                    <th scope="row">{t.x}</th>
+                  <TableRow key={i}>
+                    <th scope="row" className="px-3 py-1.5 text-left font-medium text-foreground">{t.x}</th>
                     {t.rows.map((r) => (
-                      <td key={r.series}>{r.value}</td>
+                      <TableCell key={r.series} className="py-1.5">{r.value}</TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {n > tableRows && (
-            <button type="button" className="link-btn small" onClick={() => setTableRows((r) => r + TABLE_PAGE)}>
+            <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => setTableRows((r) => r + TABLE_PAGE)}>
               Show {Math.min(TABLE_PAGE, n - tableRows)} more of {(n - tableRows).toLocaleString()} left
-            </button>
+            </Button>
           )}
         </div>
       )}

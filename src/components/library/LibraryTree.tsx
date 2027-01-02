@@ -1,11 +1,20 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, FileText, Folder, MoreHorizontal } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { countRows, rowAfter, visibleRows, type LibraryRow, type LibraryRowKind, type RowKey } from "../../lib/library/libraryTree";
 import type { RowMenuItem } from "../../lib/library/rowMenu";
 import { treeKeyAction, type VisibleTreeRow } from "../../lib/treeMotion";
-import { ExitDiv } from "../ExitDiv";
-import { AlertIcon, CheckIcon, ClockIcon, CrossIcon, FlowsIcon, LockIcon, MoreIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
+import { AlertIcon, CheckIcon, ClockIcon, CrossIcon, FlowsIcon, LockIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 import { TreeChildren } from "../TreeChildren";
-import { useEscape } from "../useEscape";
 
 /** What a row shows beside the name: how it is doing now. */
 export interface RowInfo {
@@ -193,9 +202,9 @@ export function LibraryTree({ rows, active, renaming, info, handlers }: Props) {
                   {row.kind === "folder" ? (
                     <span className="muted">Empty folder</span>
                   ) : (
-                    <button className="link-btn" onClick={() => handlers.addRequest(row)}>
+                    <Button variant="link" size="xs" className="h-auto p-0" onClick={() => handlers.addRequest(row)}>
                       Add a request
-                    </button>
+                    </Button>
                   )}
                 </li>
               )}
@@ -258,9 +267,17 @@ const TreeRowBody = memo(function TreeRowBody({ rowId: id, kind, name, depth, be
   return (
     <div className={`tree-row ${kind} ${active ? "active" : ""} ${menuOpen ? "menu-open" : ""} ${beside ? "beside" : ""}`} style={indent(depth, folds || beside)} onContextMenu={(e) => act.menu(id, e)}>
       {kind === "request" && (
-        <button className={`tree-toggle ${open === undefined ? "invisible" : ""}`} onClick={() => act.toggle(id)} aria-label={`Examples of ${name}`} aria-expanded={open} tabIndex={-1}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={`tree-toggle h-5 w-4 p-0 ${open === undefined ? "invisible" : ""}`}
+          onClick={() => act.toggle(id)}
+          aria-label={`Examples of ${name}`}
+          aria-expanded={open}
+          tabIndex={-1}
+        >
           <Chevron open={!!open} />
-        </button>
+        </Button>
       )}
       {(kind === "suite" || kind === "flow" || kind === "tool") && !beside && <span className="tree-toggle" aria-hidden />}
       {renaming ? (
@@ -270,9 +287,10 @@ const TreeRowBody = memo(function TreeRowBody({ rowId: id, kind, name, depth, be
           <RenameInput initial={name} onDone={(next) => act.rename(id, next)} />
         </span>
       ) : (
-        <button
+        <Button
+          variant="ghost"
           tabIndex={-1}
-          className="tree-main"
+          className="tree-main h-auto flex-1 min-w-0 justify-start gap-1.5 rounded-[6px] border-0 bg-transparent px-1 py-0 text-left font-normal text-inherit hover:bg-transparent hover:text-inherit"
           onClick={() => (folds ? act.toggle(id) : act.open(id, false))}
           onDoubleClick={folds ? undefined : () => act.open(id, true)}
           title={hint}
@@ -280,81 +298,95 @@ const TreeRowBody = memo(function TreeRowBody({ rowId: id, kind, name, depth, be
         >
           {folds && <Chevron open={!!open} />}
           {icon}
-          <span className="tree-label">{name}</span>
+          <span className="tree-label min-w-[64px] flex-1 truncate">{name}</span>
           {count !== undefined && kind !== "project" && <span className="tree-count">{count}</span>}
-          {status !== undefined && <span className={`tree-status s${String(status)[0]}`}>{status}</span>}
+          {status !== undefined && (
+            <Badge
+              variant={String(status)[0] === "2" ? "success" : String(status)[0] === "4" || String(status)[0] === "5" ? "destructive" : "secondary"}
+              className="px-1 py-0 text-[10px] font-mono leading-tight"
+            >
+              {status}
+            </Badge>
+          )}
           {locked && (
             <span className="tree-lock" title={`Locked to ${locked}`}>
               <LockIcon size={12} />
             </span>
           )}
-          {next && (
-            <span className="tree-next" title={nextTitle}>
-              <ClockIcon size={11} /> {next}
+          {next && !(tone === "bad" && result) && (
+            <span className="tree-next shrink-0 gap-1 whitespace-nowrap text-[11px]" title={nextTitle}>
+              <ClockIcon size={11} className="shrink-0" /> <span>{next}</span>
             </span>
           )}
           {running ? (
             <span className="pulse-dot" title="Running" />
           ) : tone ? (
             <span className={`tree-result tone-${tone}`} title="The last run">
-              {tone === "ok" ? <CheckIcon size={12} /> : tone === "bad" && !result ? <CrossIcon size={11} /> : result}
+              {tone === "ok" ? <CheckIcon size={12} className="shrink-0" /> : tone === "bad" && !result ? <CrossIcon size={11} className="shrink-0" /> : result}
             </span>
           ) : null}
-        </button>
+        </Button>
       )}
-      <button className="icon-btn tree-menu-btn" tabIndex={-1} aria-label={`Actions for ${name}`} title="More actions" onClick={(e) => act.menu(id, e)}>
-        <MoreIcon size={16} />
-      </button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="icon-btn tree-menu-btn size-6 min-w-6 min-h-6 rounded-[4px] p-0"
+        tabIndex={-1}
+        aria-label={`Actions for ${name}`}
+        title="More actions"
+        onClick={(e) => act.menu(id, e)}
+      >
+        <MoreHorizontal className="size-3.5" aria-hidden />
+      </Button>
     </div>
   );
 });
 
 function TreeMenu({ x, y, items, onDone, onChosen }: { x: number; y: number; items: RowMenuItem[]; onDone: () => void; onChosen: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x, top: y });
-  useEscape(onDone);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setPos({ left: Math.max(4, Math.min(x, window.innerWidth - el.offsetWidth - 8)), top: Math.max(4, Math.min(y, window.innerHeight - el.offsetHeight - 8)) });
-  }, [x, y]);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onDone();
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, []);
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const to = e.key === "ArrowDown" ? (i + 1) % buttons.length : e.key === "ArrowUp" ? (i - 1 + buttons.length) % buttons.length : e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : -1;
-    if (e.key === "Tab") onDone();
-    if (to < 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    buttons[to]?.focus();
-  };
   return (
-    <ExitDiv ref={ref} className="menu rr-pop rr-pop-tl" style={pos} role="menu" aria-label="Actions" onKeyDown={onKeyDown}>
-      {items.map((m) => (
-        <button
-          key={m.label}
-          className={`${m.danger ? "danger" : ""} ${m.note ? "menu-note" : ""} ${m.separated ? "separated" : ""}`.trim()}
-          role="menuitem"
-          disabled={!!m.note || !!m.off}
-          title={m.note ?? m.off ?? undefined}
-          onClick={() => {
-            onDone();
-            m.run();
-            onChosen();
-          }}
-        >
-          {m.label}
-        </button>
-      ))}
-    </ExitDiv>
+    <DropdownMenu
+      open
+      onOpenChange={(open) => {
+        if (!open) onDone();
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <span
+          aria-hidden
+          style={{ position: "fixed", left: x, top: y, width: 0, height: 0, pointerEvents: "none" }}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        sideOffset={2}
+        collisionPadding={8}
+        className="min-w-[168px]"
+        aria-label="Actions"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          onChosen();
+        }}
+      >
+        {items.map((m, i) => (
+          <Fragment key={m.label}>
+            {m.separated && i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              variant={m.danger ? "destructive" : "default"}
+              disabled={!!m.note || !!m.off}
+              title={m.note ?? m.off ?? undefined}
+              className={m.note ? "text-muted-foreground" : undefined}
+              onSelect={() => {
+                onDone();
+                m.run();
+                onChosen();
+              }}
+            >
+              {m.label}
+            </DropdownMenuItem>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -376,32 +408,19 @@ function indent(depth: number, folds = false): React.CSSProperties {
 
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg className={`chevron ${open ? "open" : ""}`} width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-      <path fill="currentColor" d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z" />
-    </svg>
+    <ChevronRight
+      className={`chevron size-3 shrink-0 transition-transform duration-100 ${open ? "open rotate-90" : ""}`}
+      aria-hidden="true"
+    />
   );
 }
 
 function FolderIcon() {
-  return (
-    <svg className="tree-icon folder-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"
-      />
-    </svg>
-  );
+  return <Folder className="tree-icon folder-icon size-3.5 shrink-0" aria-hidden="true" />;
 }
 
 function ExampleIcon() {
-  return (
-    <svg className="tree-icon example-icon" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688Z"
-      />
-    </svg>
-  );
+  return <FileText className="tree-icon example-icon size-3 shrink-0" aria-hidden="true" />;
 }
 
 function RenameInput({ initial, onDone }: { initial: string; onDone: (name: string | null) => void }) {
@@ -423,8 +442,8 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (name: stri
     onDone(name);
   };
   return (
-    <input
-      className="tree-rename"
+    <Input
+      className="tree-rename h-6 px-1.5 py-0 text-xs"
       ref={input}
       value={value}
       onFocus={(e) => e.target.select()}

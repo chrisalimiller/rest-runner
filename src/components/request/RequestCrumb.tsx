@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { PencilIcon, ChevronRightIcon } from "../shell/Icons";
+import { ChevronRight, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface Props {
   /** Collection, then folders, then (for an example) the request it belongs to. Empty when the request is not saved. */
@@ -30,17 +32,17 @@ export function RequestCrumb({ crumbs, name, status, end, onReveal, renaming, on
           <li>
             <span className="crumb-unsaved-where">Not in a collection</span>
             <span className="crumb-sep" aria-hidden>
-              <ChevronRightIcon size={11} />
+              <ChevronRight className="size-3 text-muted-foreground/60" />
             </span>
           </li>
         ) : (
           crumbs.map((c, i) => (
             <li key={i}>
-              <button className="crumb-seg" onClick={() => onReveal(i)} title={`Show ${c} in the sidebar`}>
+              <Button variant="ghost" size="xs" className="crumb-seg h-5.5 px-1.5 font-normal text-muted-foreground hover:text-foreground" onClick={() => onReveal(i)} title={`Show ${c} in the sidebar`}>
                 {c}
-              </button>
+              </Button>
               <span className="crumb-sep" aria-hidden>
-                <ChevronRightIcon size={11} />
+                <ChevronRight className="size-3 text-muted-foreground/60" />
               </span>
             </li>
           ))
@@ -60,13 +62,18 @@ export function RequestCrumb({ crumbs, name, status, end, onReveal, renaming, on
             <span className="crumb-name" title={`${title}. Double-click or press F2 to rename.`} onDoubleClick={() => onRenamingChange(true)}>
               {title}
             </span>
-            <button className="crumb-pencil" onClick={() => onRenamingChange(true)} aria-label="Rename request" title="Rename (F2)">
-              <PencilIcon size={12} />
-            </button>
+            <Button variant="ghost" size="icon-xs" className="crumb-pencil size-5" onClick={() => onRenamingChange(true)} aria-label="Rename request" title="Rename (F2)">
+              <Pencil className="size-3" aria-hidden />
+            </Button>
           </li>
         )}
       </ol>
-      {status && <span className={`crumb-status ${status === "Not saved" ? "warn" : ""}`}>{status}</span>}
+      {status && (
+        <span className={`crumb-status inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-muted-foreground ${status === "Not saved" ? "unsaved" : ""}`}>
+          {status === "Not saved" && <span className="size-1.5 rounded-full bg-amber-400" aria-hidden />}
+          {status}
+        </span>
+      )}
       {end}
     </nav>
   );
@@ -81,8 +88,8 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (name: stri
     onDone(name);
   };
   return (
-    <input
-      className="crumb-rename"
+    <Input
+      className="crumb-rename h-6 w-auto min-w-[120px] px-1.5 py-0 text-xs"
       autoFocus
       value={value}
       size={Math.max(12, value.length + 1)}

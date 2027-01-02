@@ -1,4 +1,6 @@
+import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import type { RunEntry } from "../../lib/run";
 import { prepareRequest } from "../../lib/request";
 import { rowAnswer, verdictOf, type RowResult } from "../../lib/sheet/results";
@@ -6,7 +8,6 @@ import type { Vars } from "../../lib/template";
 import type { PreparedRequest, RequestDef, SendOutcome } from "../../lib/types";
 import type { PickedValue } from "../picker/jsonText";
 import { ValuePicker } from "../picker/ValuePicker";
-import { CloseIcon } from "../shell/Icons";
 import { maskWith } from "./useSheet";
 
 /** How a value of an answer becomes a column. */
@@ -80,18 +81,18 @@ function Frame({ title, sendLabel, waits, onSend, onClose, onDetails, detailsLab
         <h4>Answer</h4>
         {answer}
       </div>
-      <div className="rs-panel-actions">
-        <button type="button" className="secondary rs-send-row" aria-disabled={waits !== null} title={waits ?? undefined} onClick={(e) => e.detail < 2 && waits === null && onSend()}>
+      <div className="rs-panel-actions flex items-center gap-1.5">
+        <Button type="button" variant="secondary" size="sm" className="rs-send-row" aria-disabled={waits !== null} title={waits ?? undefined} onClick={(e) => e.detail < 2 && waits === null && onSend()}>
           {sendLabel}
-        </button>
+        </Button>
         {onDetails && (
-          <button type="button" className="link-btn" onClick={onDetails}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={onDetails}>
             {detailsLabel}
-          </button>
+          </Button>
         )}
-        <button type="button" className="icon-btn rs-close" aria-label={`Close ${title.toLowerCase()}`} title="Close" onClick={onClose}>
-          <CloseIcon size={12} />
-        </button>
+        <Button type="button" variant="ghost" size="icon-xs" className="rs-close" aria-label={`Close ${title.toLowerCase()}`} title="Close" onClick={onClose}>
+          <X className="size-3.5" />
+        </Button>
       </div>
     </div>
   );

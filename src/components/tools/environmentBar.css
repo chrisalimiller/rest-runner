@@ -19,10 +19,10 @@
   justify-content: space-between;
   background: transparent;
   border-top: 0;
-  border-bottom: 1px solid var(--border-muted);
-  padding: 2px 20px 6px;
+  border-bottom: 1px solid #30363d;
+  padding: 4px 20px 6px;
   font-size: var(--fs-sm);
-  color: var(--muted);
+  color: #8b949e;
 }
 
 .env-follow-name {

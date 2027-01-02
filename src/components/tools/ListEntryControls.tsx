@@ -3,6 +3,11 @@ import { addTableBesideEntry, columnFor, itemFieldOptions, listEntryOf, openItem
 import { sampleValue } from "../../lib/tools/builder";
 import type { SessionState } from "../../lib/tools/session";
 import { DEFAULT_ROWS_MAX, type ListItemChoice, type RowsChoice, type Tool, type ToolBlock, type ToolCall } from "../../lib/tools/types";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WhereEditor } from "./ListControls";
 import { RefSample } from "./ListValue";
 
@@ -70,37 +75,42 @@ export function ListEntryControls({ work, setWork, block, index, call, state, sa
   };
 
   return (
-    <div className="cd-list-entry">
-      <p className="small muted cd-entry-size">
+    <div className="cd-list-entry rounded-md border border-border/80 bg-card/50 p-2.5">
+      <p className="small muted cd-entry-size text-muted-foreground">
         List · {items.length} {items.length === 1 ? "item" : "items"}
       </p>
       <div className="cd-entry-row">
-        <label className="small cd-entry-show">
+        <Label className="small cd-entry-show flex-col items-stretch gap-1">
           Show as
-          <select value={entry.show} aria-label={`Show ${label} as`} onChange={(e) => choose(e.target.value)}>
-            {!single && <option value="table">{SHOW_LABELS.table}</option>}
-            <option value="joined">{SHOW_LABELS.joined}</option>
-            <option value="count">{SHOW_LABELS.count}</option>
-            {!single && <option value="__table">Its own Table block</option>}
-            <option value="__item">One item's fields</option>
-            <option value="json">{SHOW_LABELS.json}</option>
-          </select>
-        </label>
+          <Select value={entry.show} onValueChange={choose}>
+            <SelectTrigger size="sm" aria-label={`Show ${label} as`}>
+              <SelectValue>{SHOW_LABELS[entry.show]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {!single && <SelectItem value="table">{SHOW_LABELS.table}</SelectItem>}
+              <SelectItem value="joined">{SHOW_LABELS.joined}</SelectItem>
+              <SelectItem value="count">{SHOW_LABELS.count}</SelectItem>
+              {!single && <SelectItem value="__table">Its own Table block</SelectItem>}
+              <SelectItem value="__item">One item's fields</SelectItem>
+              <SelectItem value="json">{SHOW_LABELS.json}</SelectItem>
+            </SelectContent>
+          </Select>
+        </Label>
         {entry.show === "joined" && item?.kind === "all" && (
           <>
-            <label className="small cd-entry-key">
+            <Label className="small cd-entry-key flex-col items-stretch gap-1">
               Key
-              <input type="text" className="mono" list={`${id}-keys`} value={f.path} placeholder="$ or $.name" aria-label={`Key of ${label} to join`} spellCheck={false} onChange={(e) => setWork(setEntryChoice(work, block.id, index, { path: e.target.value }))} />
+              <Input type="text" className="mono h-7 text-xs" list={`${id}-keys`} value={f.path} placeholder="$ or $.name" aria-label={`Key of ${label} to join`} spellCheck={false} onChange={(e) => setWork(setEntryChoice(work, block.id, index, { path: e.target.value }))} />
               <datalist id={`${id}-keys`}>
                 {itemFieldOptions(items[0]).map((o) => (
                   <option key={o} value={o} />
                 ))}
               </datalist>
-            </label>
-            <label className="small cd-entry-join">
+            </Label>
+            <Label className="small cd-entry-join flex-col items-stretch gap-1">
               Separator
-              <input type="text" className="lc-join" value={item.join} aria-label={`Separator for ${label}`} spellCheck={false} onChange={(e) => setItem({ ...item, join: e.target.value })} />
-            </label>
+              <Input type="text" className="lc-join h-7 text-xs" value={item.join} aria-label={`Separator for ${label}`} spellCheck={false} onChange={(e) => setItem({ ...item, join: e.target.value })} />
+            </Label>
           </>
         )}
       </div>
@@ -115,7 +125,7 @@ export function ListEntryControls({ work, setWork, block, index, call, state, sa
         />
       )}
       {rows && (
-        <p className="small muted cd-sample">
+        <p className="small muted cd-sample text-muted-foreground">
           Shows the first {Math.min(items.length, rows.max ?? DEFAULT_ROWS_MAX)} of {items.length} {items.length === 1 ? "item" : "items"}; Save as HTML keeps all of them.
         </p>
       )}
@@ -126,20 +136,19 @@ export function ListEntryControls({ work, setWork, block, index, call, state, sa
       )}
       {filtered && (
         <div className="cd-entry-filter">
-          <label className="check small lc-filter">
-            <input
-              type="checkbox"
+          <Label className="check small lc-filter flex items-center gap-2 text-muted-foreground">
+            <Checkbox
               checked={!!filtered.where}
-              onChange={(e) => {
+              onCheckedChange={(checked) => {
                 const field = itemFieldOptions(items[0])[0] ?? "";
                 const withWhere = { ...filtered, where: { field, op: "eq" as const, value: { fixed: "" } } };
                 const { where: _dropped, ...without } = filtered;
                 void _dropped;
-                setItem(e.target.checked ? withWhere : without);
+                setItem(checked === true ? withWhere : without);
               }}
             />
             <span>Only where…</span>
-          </label>
+          </Label>
           {filtered.where && <WhereEditor ctx={{ tool: work, callId: call.id, items: items.slice(0, 1) }} where={filtered.where} label={`${label} filter`} onChange={(w) => setItem({ ...filtered, where: w })} />}
         </div>
       )}
@@ -166,27 +175,27 @@ function RowsControls({ label, rows, items, typed, setTyped, onChange }: { label
   };
   return (
     <fieldset className="cd-entry-columns">
-      <legend className="small">Columns</legend>
+      <legend className="small text-muted-foreground">Columns</legend>
       <div className="cd-entry-chips">
         {[...options, ...extra].map((o) => (
-          <label key={o} className="check small cd-entry-chip">
-            <input type="checkbox" checked={chosen.has(o)} disabled={chosen.has(o) && rows.columns.length <= 1} onChange={(e) => toggle(o, e.target.checked)} aria-label={`Column ${o} of ${label}`} />
+          <Label key={o} className="check small cd-entry-chip flex items-center gap-1.5">
+            <Checkbox checked={chosen.has(o)} disabled={chosen.has(o) && rows.columns.length <= 1} onCheckedChange={(checked) => toggle(o, checked === true)} aria-label={`Column ${o} of ${label}`} />
             <span className="mono">{o === "$" ? "Value" : o.replace(/^\$\./, "")}</span>
-          </label>
+          </Label>
         ))}
       </div>
       <div className="cd-entry-row">
-        <label className="small cd-entry-key">
+        <Label className="small cd-entry-key flex-col items-stretch gap-1">
           Another column
-          <input type="text" className="mono" value={typed} placeholder="$.name" aria-label={`Type a column path for ${label}`} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTyped())} />
-        </label>
-        <button type="button" className="secondary" disabled={!typed.trim()} onClick={addTyped}>
+          <Input type="text" className="mono h-7 text-xs" value={typed} placeholder="$.name" aria-label={`Type a column path for ${label}`} spellCheck={false} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTyped())} />
+        </Label>
+        <Button type="button" variant="secondary" size="xs" className="secondary" disabled={!typed.trim()} onClick={addTyped}>
           Add
-        </button>
-        <label className="small cd-entry-max">
+        </Button>
+        <Label className="small cd-entry-max flex-col items-stretch gap-1">
           Rows shown
-          <input type="number" min={1} max={100} value={rows.max ?? DEFAULT_ROWS_MAX} aria-label={`Rows shown for ${label}`} onChange={(e) => onChange({ ...rows, max: Math.min(100, Math.max(1, Math.floor(Number(e.target.value)) || DEFAULT_ROWS_MAX)) })} />
-        </label>
+          <Input type="number" className="h-7 text-xs" min={1} max={100} value={rows.max ?? DEFAULT_ROWS_MAX} aria-label={`Rows shown for ${label}`} onChange={(e) => onChange({ ...rows, max: Math.min(100, Math.max(1, Math.floor(Number(e.target.value)) || DEFAULT_ROWS_MAX)) })} />
+        </Label>
       </div>
     </fieldset>
   );

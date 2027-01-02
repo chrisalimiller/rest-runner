@@ -1,4 +1,6 @@
 import { memo } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cellDisplay } from "../../lib/capture";
 import { statusClass } from "../../lib/format";
 import { isEdited, verdictOf, type RowResult } from "../../lib/sheet/results";
@@ -45,7 +47,14 @@ function content(column: GridColumn, at: number, { row, sheet, result, mask }: P
       return typeof cell === "string" ? mask(cell.length > 400 ? cell.slice(0, 400) : cell) : <span className="rs-lacking">Type it again</span>;
     }
     case "status":
-      return result && <span className={`status ${statusOf(result)}`}>{result.status}</span>;
+      return result && (
+        <Badge
+          variant={statusOf(result) === "ok" ? "success" : statusOf(result) === "warn" ? "warning" : "destructive"}
+          className={`status ${statusOf(result)} px-1.5 py-0 font-mono text-[10px]`}
+        >
+          {result.status}
+        </Badge>
+      );
     case "ms":
       return result && `${result.ms.toLocaleString("en-US")} ms`;
     case "pick": {
@@ -80,9 +89,9 @@ export const SheetRow = memo(
         data-row={row.id}
       >
         <div role="rowheader" aria-colindex={1} className="rs-num" aria-label={`Row ${number}${result?.failed ? ", failed" : ""}${open ? ", open" : ""}${picked ? ", selected" : ""}`}>
-          <button type="button" tabIndex={-1} className="rs-toggle" data-toggle="" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} row ${number}`} title={open ? "Close (Space on a result)" : "Show what was sent and the answer"}>
+          <Button type="button" variant="ghost" size="icon-xs" tabIndex={-1} className="rs-toggle size-5 p-0" data-toggle="" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} row ${number}`} title={open ? "Close (Space on a result)" : "Show what was sent and the answer"}>
             {open ? <ChevronDownIcon size={11} /> : <ChevronRightIcon size={11} />}
-          </button>
+          </Button>
           <span>{number}</span>
         </div>
         {columns.map((column, i) => (

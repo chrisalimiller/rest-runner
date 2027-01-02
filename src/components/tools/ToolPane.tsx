@@ -16,6 +16,9 @@ import {
   type ToolView,
 } from "../../lib/tools/toolView";
 import { exportTools } from "../../lib/library/exports";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { useItemState, useNoticeTimer } from "../useItemState";
 import type { Environment } from "../../lib/environments";
 import { Activity, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -60,7 +63,6 @@ import { newId } from "../../lib/ids";
 import type { BlockType, Tool, ToolBlock, ToolEnvironment, ToolRefresh } from "../../lib/tools/types";
 import { lookupAsText, progressCounts, requestLine } from "../../lib/tools/view";
 import { TrashIcon, ExportIcon } from "../shell/Icons";
-import { OverflowMenu } from "../shell/OverflowMenu";
 import { useToast } from "../shell/Toast";
 import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
 import { ANSWER_FIELD_DRAG_TYPE, AnswersPanel } from "./AnswersPanel";
@@ -71,7 +73,6 @@ import { ConnectDialog, type ConnectTarget } from "./ConnectDialog";
 import { EnvironmentBar, environmentLabel } from "./EnvironmentBar";
 import { InputControl } from "./InputControl";
 import { RecentLookups } from "./RecentLookups";
-import { RunSampleButton } from "./RunSampleButton";
 import { StarterViews } from "./StarterViews";
 import { ToolSettingsDialog } from "./ToolSettingsDialog";
 import { ToolUse } from "./ToolUse";
@@ -751,31 +752,28 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
     />
   );
 
-  const useHeaderExtra = (
-    <>
-      {notice && (
-        <span className="small notice" role="status" title={notice}>
-          {notice}
-        </span>
-      )}
-      <RecentLookups
-        recents={view.recents}
-        activeId={state.recordId}
-        onOpen={(record) => onBuilding(false, () => session.show(record, environments, on.usable ? (environment?.id ?? null) : undefined, tool))}
-        onClear={() => removeLookupsWithUndo(tool.id, false, toast.show)}
-        keeps={tool.settings.keepHistory}
-        onKeep={(keepHistory) => saveTool({ ...tool, settings: { ...tool.settings, keepHistory } }, toast.show)}
-      />
-      <OverflowMenu
-        label="Tool actions"
-        items={[
-          { label: "Export tool", icon: <ExportIcon />, onSelect: () => exportThis(), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved edits are not included." },
-          { label: "Export with sample answers", icon: <ExportIcon />, onSelect: () => exportThis(true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." },
-          { label: "Delete tool", icon: <TrashIcon />, onSelect: onDelete, danger: true, disabled: state.running || state.recording || buildState.running, title: state.running || state.recording || buildState.running ? "Stop the lookup first" : "Its recent lookups are removed too" },
-        ]}
-      />
-    </>
+  const useNoticeExtra = notice ? (
+    <span className="small notice" role="status" title={notice}>
+      {notice}
+    </span>
+  ) : undefined;
+
+  const useRecentLookups = (
+    <RecentLookups
+      recents={view.recents}
+      activeId={state.recordId}
+      onOpen={(record) => onBuilding(false, () => session.show(record, environments, on.usable ? (environment?.id ?? null) : undefined, tool))}
+      onClear={() => removeLookupsWithUndo(tool.id, false, toast.show)}
+      keeps={tool.settings.keepHistory}
+      onKeep={(keepHistory) => saveTool({ ...tool, settings: { ...tool.settings, keepHistory } }, toast.show)}
+    />
   );
+
+  const useMenuItems = [
+    { label: "Export tool", icon: <ExportIcon />, onSelect: () => exportThis(), title: "Save this tool, with the saved requests it uses and the names (never the values) of the environment variables it needs, to a file. Unsaved edits are not included." },
+    { label: "Export with sample answers", icon: <ExportIcon />, onSelect: () => exportThis(true), title: "Also include the last successful answer of each call, with secrets masked, so the blocks have something to show on import." },
+    { label: "Delete tool", icon: <TrashIcon />, onSelect: onDelete, danger: true, separated: true, disabled: state.running || state.recording || buildState.running, title: state.running || state.recording || buildState.running ? "Stop the lookup first" : "Its recent lookups are removed too" },
+  ];
 
   // ---- Editing view (live page + left Answers list + floating BlockInspector) ----
 
@@ -840,23 +838,20 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
           }}
         >
           {narrowEdit && (
-            <div className="tabs tool-edit-tabs" role="tablist" aria-label="Editing panels" ref={editTabStripRef} onKeyDown={onEditTabKeyDown}>
-              {EDIT_TABS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  id={`${editTabsId}-${t}-tab`}
-                  aria-controls={`${editTabsId}-${t}-panel`}
-                  aria-selected={editTab === t}
-                  tabIndex={editTab === t ? 0 : -1}
-                  className={editTab === t ? "active" : ""}
-                  onClick={() => showEditTab(t)}
-                >
-                  {EDIT_TAB_LABELS[t]}
-                </button>
-              ))}
-            </div>
+            <Tabs variant="underline" value={editTab} onValueChange={(v) => showEditTab(v as EditTab)} className="w-full gap-0">
+              <TabsList className="tool-edit-tabs px-2" aria-label="Editing panels" ref={editTabStripRef} onKeyDown={onEditTabKeyDown}>
+                {EDIT_TABS.map((t) => (
+                  <TabsTrigger
+                    key={t}
+                    value={t}
+                    id={`${editTabsId}-${t}-tab`}
+                    aria-controls={`${editTabsId}-${t}-panel`}
+                  >
+                    {EDIT_TAB_LABELS[t]}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           )}
 
           <div
@@ -901,21 +896,23 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
                   {activeTool.description && <p className="muted small">{activeTool.description}</p>}
                 </div>
                 <div className="tool-head-actions">
-                  <button type="button" className="secondary" onClick={() => setSettings("settings")}>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setSettings("settings")}>
                     Settings
-                  </button>
-                  <button type="button" className="secondary" onClick={handleDiscard}>
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={handleDiscard}>
                     Discard
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={`secondary build-save ${dirty ? "dirty" : ""}`}
+                    variant={dirty ? "primary" : "secondary"}
+                    size="sm"
+                    className={cn("build-save", dirty && "dirty")}
                     onClick={handleSaveAndFinish}
                     disabled={blockers.length > 0}
                     title={blockers[0]?.message ?? (dirty ? "Save edits and return to using this tool" : "Finish editing")}
                   >
                     Save and finish
-                  </button>
+                  </Button>
                 </div>
               </div>
               {environmentBar}
@@ -947,10 +944,12 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
                     choices={inputChoices(i, buildState.results)}
                   />
                 ))}
-                <RunSampleButton
-                  guard={sampleGuard}
+                <Button
                   type="submit"
-                  className="send tool-lookup"
+                  variant={sampleGuard ? "guarded" : "primary"}
+                  size="lg"
+                  className={cn("send tool-lookup px-4", sampleGuard && "guarded")}
+                  style={sampleGuard ? ({ "--guard": sampleGuard.cssColor } as React.CSSProperties) : undefined}
                   disabled={!!deleted || buildState.running || blockers.length > 0 || editInputErrors.length > 0 || noReadCalls}
                   title={
                     deleted ??
@@ -959,12 +958,12 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
                     (noReadCalls ? "Only write calls are in this tool. Write calls never run while editing." : "Look up real read answers to edit this page. Write calls are never sent.")
                   }
                 >
-                  Look up
-                </RunSampleButton>
+                  Look up{sampleGuard && ` on ${sampleGuard.name}`}
+                </Button>
                 {buildState.running && (
-                  <button type="button" className="send cancel" onClick={() => buildSession.stop()}>
+                  <Button type="button" variant="destructive" size="sm" className="send cancel" onClick={() => buildSession.stop()}>
                     Stop
-                  </button>
+                  </Button>
                 )}
                 <div className="tool-status" role="status">
                   {starterAsking && !buildState.running ? (
@@ -1107,7 +1106,9 @@ export function ToolPane({ tool, active, building, onBuilding, environments, onO
             onBuilding(true);
           }}
           editBtnRef={editBtnRef}
-          headerExtra={useHeaderExtra}
+          recentLookups={useRecentLookups}
+          menuItems={useMenuItems}
+          headerExtra={useNoticeExtra}
           actions={{
             onInput: (name, value) => session.setInput(name, value),
             onRetry: (callId) => void retry(session, tool, callId, () => void lookUp(tool, true), true),

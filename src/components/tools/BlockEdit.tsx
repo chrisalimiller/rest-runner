@@ -5,7 +5,12 @@ import { blockTakesRules, cleanRules } from "../../lib/tools/formatRules";
 import { canAlert, fieldCanTrack, setFieldHistory } from "../../lib/tools/trackable";
 import { FIELD_FORMATS, type FieldFormat, type FormatRule, type ToolBlock } from "../../lib/tools/types";
 import { FORMAT_LABELS } from "../../lib/tools/view";
-import { ExitDiv } from "../ExitDiv";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { usePageActive } from "../pageActive";
 import { PencilIcon } from "../shell/Icons";
 import { useFocusTrap } from "../useFocusTrap";
@@ -52,10 +57,12 @@ export function FieldEdit({ block, index, kind, edit }: { block: ToolBlock; inde
   };
   return (
     <>
-      <button
+      <Button
         ref={pencil}
         type="button"
-        className="tool-edit-btn"
+        variant="ghost"
+        size="icon-xs"
+        className="tool-edit-btn size-5"
         aria-label={`Edit ${kind === "column" ? "column " : ""}${name}`}
         title={kind === "column" ? "Edit this column" : "Edit this field"}
         aria-haspopup="dialog"
@@ -70,7 +77,7 @@ export function FieldEdit({ block, index, kind, edit }: { block: ToolBlock; inde
         }}
       >
         <PencilIcon size={12} />
-      </button>
+      </Button>
       {open && pencil.current && createPortal(<FieldPopover block={block} index={index} kind={kind} edit={edit} anchor={pencil.current} onClose={close} />, document.body)}
     </>
   );
@@ -124,10 +131,9 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
   const name = f.label || f.path;
   const id = `block-edit-${block.id}-${index}`;
   return (
-    <ExitDiv
+    <Card
       ref={box}
-      className="block-edit-pop rr-pop rr-pop-tl"
-      role="dialog"
+      className="block-edit-pop rr-pop rr-pop-tl gap-2 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-xl shadow-black/40"
       aria-label={`Edit ${name}`}
       style={{ ...pos, maxHeight: Math.max(160, window.innerHeight - pos.top - 8) }}
       // The popover sits in the document body but belongs to the block: its clicks must not select or Connect it.
@@ -137,7 +143,7 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
           e.preventDefault();
           e.stopPropagation();
           cancel();
-        } else if (e.key === "Enter" && (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) {
+        } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
           e.preventDefault();
           apply("pencil");
         }
@@ -146,54 +152,59 @@ function FieldPopover({ block, index, kind, edit, anchor, onClose }: PopoverProp
         if (!box.current?.contains(e.relatedTarget as Node | null)) apply("none");
       }}
     >
-      <label className="block-edit-row" htmlFor={`${id}-label`}>
-        <span>{kind === "column" ? "Heading" : "Label"}</span>
-        <input id={`${id}-label`} type="text" value={label} placeholder={f.path} autoFocus spellCheck={false} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setLabel(e.target.value)} />
-      </label>
+      <Label className="block-edit-row font-normal" htmlFor={`${id}-label`}>
+        <span className="text-muted-foreground">{kind === "column" ? "Heading" : "Label"}</span>
+        <Input id={`${id}-label`} className="h-7 px-2 text-xs" type="text" value={label} placeholder={f.path} autoFocus spellCheck={false} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setLabel(e.target.value)} />
+      </Label>
       {hasFormat && (
-        <label className="block-edit-row" htmlFor={`${id}-format`}>
-          <span>Format</span>
-          <select id={`${id}-format`} value={format} onChange={(e) => setFormat(e.target.value as FieldFormat)}>
-            {FIELD_FORMATS.map((fm) => (
-              <option key={fm} value={fm}>
-                {FORMAT_LABELS[fm]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="block-edit-row">
+          <Label className="font-normal text-muted-foreground" htmlFor={`${id}-format`}>Format</Label>
+          <Select value={format} onValueChange={(v) => setFormat(v as FieldFormat)}>
+            <SelectTrigger id={`${id}-format`} size="sm" className="w-full">
+              <SelectValue>{FORMAT_LABELS[format]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {FIELD_FORMATS.map((fm) => (
+                <SelectItem key={fm} value={fm}>
+                  {FORMAT_LABELS[fm]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
       {hasRules && <FormatRulesEditor rules={rules} onChange={setRules} name={name} />}
       {fieldCanTrack(block.type, { ...f, format }) && (
-        <fieldset className="block-edit-history">
-          <label className="check small" title="Store this value after every lookup and refresh, so the page can show how it changes">
-            <input
-              type="checkbox"
+        <fieldset className="block-edit-history flex flex-col gap-1.5">
+          <Label className="check small flex items-center gap-2 font-normal text-muted-foreground" title="Store this value after every lookup and refresh, so the page can show how it changes">
+            <Checkbox
               checked={track}
-              onChange={(e) => {
-                setTrack(e.target.checked);
-                if (!e.target.checked) setAlert(false);
+              onCheckedChange={(checked) => {
+                const on = checked === true;
+                setTrack(on);
+                if (!on) setAlert(false);
               }}
             />
             Keep history
-          </label>
+          </Label>
           {track && (
-            <label className="check small" title="Show a notice when a Critical or Warning colour rule starts to match this value">
-              <input type="checkbox" checked={alert} onChange={(e) => setAlert(e.target.checked)} />
+            <Label className="check small flex items-center gap-2 font-normal text-muted-foreground" title="Show a notice when a Critical or Warning colour rule starts to match this value">
+              <Checkbox checked={alert} onCheckedChange={(checked) => setAlert(checked === true)} />
               Alert when a rule starts to match
-            </label>
+            </Label>
           )}
-          {track && alert && !canAlert(cleanRules(rules)) && <p className="small muted">Add a Critical or Warning colour rule, then the alert has something to watch.</p>}
+          {track && alert && !canAlert(cleanRules(rules)) && <p className="small muted text-muted-foreground">Add a Critical or Warning colour rule, then the alert has something to watch.</p>}
         </fieldset>
       )}
-      <div className="block-edit-foot">
-        <code className="mono small muted block-edit-path" title={f.path}>
+      <div className="block-edit-foot border-t border-border/80">
+        <code className="mono small muted block-edit-path text-muted-foreground" title={f.path}>
           {f.path}
         </code>
-        <button type="button" className="link-btn small block-edit-remove" onMouseDown={(e) => e.preventDefault()} onClick={remove}>
+        <Button type="button" variant="link" size="xs" className="link-btn small block-edit-remove" onMouseDown={(e) => e.preventDefault()} onClick={remove}>
           Remove
-        </button>
+        </Button>
       </div>
-    </ExitDiv>
+    </Card>
   );
 }
 
@@ -230,8 +241,8 @@ export function BlockTitle({ block, title, edit }: { block: ToolBlock; title: st
   if (editing) {
     return (
       <h3 className="tool-block-title editing">
-        <input
-          className="tool-title-input"
+        <Input
+          className="tool-title-input h-7 px-2 text-sm"
           type="text"
           value={text}
           aria-label="Block title"
@@ -258,9 +269,9 @@ export function BlockTitle({ block, title, edit }: { block: ToolBlock; title: st
   }
   return (
     <h3 className="tool-block-title">
-      <button ref={button} type="button" className="tool-title-btn" aria-label={title ? `Rename block ${title}` : "Add a title"} title="Rename this block" onClick={start}>
+      <Button ref={button} type="button" variant="ghost" size="xs" className="tool-title-btn h-auto px-1 py-0.5 text-left font-semibold hover:bg-accent/60" aria-label={title ? `Rename block ${title}` : "Add a title"} title="Rename this block" onClick={start}>
         {title || <span className="muted">Add a title</span>}
-      </button>
+      </Button>
     </h3>
   );
 }

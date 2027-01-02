@@ -29,12 +29,24 @@ export function WindowControls() {
 
   return (
     <div className="win-controls" role="group" aria-label="Window controls">
-      <button type="button" onClick={() => void win().minimize()} aria-label="Minimize" title="Minimize">
+      <button
+        type="button"
+        className="transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/70"
+        onClick={() => void win().minimize()}
+        aria-label="Minimize"
+        title="Minimize"
+      >
         <svg viewBox="0 0 10 10" aria-hidden>
           <path d="M0 5h10" />
         </svg>
       </button>
-      <button type="button" onClick={() => void win().toggleMaximize()} aria-label={maximized ? "Restore" : "Maximize"} title={maximized ? "Restore" : "Maximize"}>
+      <button
+        type="button"
+        className="transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/70"
+        onClick={() => void win().toggleMaximize()}
+        aria-label={maximized ? "Restore" : "Maximize"}
+        title={maximized ? "Restore" : "Maximize"}
+      >
         {maximized ? (
           <svg viewBox="0 0 10 10" aria-hidden>
             <rect x="2.5" y="0.5" width="7" height="7" rx="1.5" />
@@ -46,7 +58,13 @@ export function WindowControls() {
           </svg>
         )}
       </button>
-      <button type="button" className="close" onClick={() => void win().close()} aria-label="Close" title="Close">
+      <button
+        type="button"
+        className="close transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring/70"
+        onClick={() => void win().close()}
+        aria-label="Close"
+        title="Close"
+      >
         <svg viewBox="0 0 10 10" aria-hidden>
           <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
         </svg>

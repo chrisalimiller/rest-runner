@@ -1,11 +1,16 @@
 import { useId, useState } from "react";
+import { Lock, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LiteralSecretBadge } from "./shell/LiteralSecretBadge";
 import { useSecretInputsDisabled } from "./shell/SecretStatusBanner";
 import { emptyRow } from "../lib/defaults";
 import type { Vars } from "../lib/template";
 import type { KeyValue } from "../lib/types";
 import { PlaceholderInput } from "./PlaceholderInput";
-import { LockIcon, CloseIcon } from "./shell/Icons";
 import { RevealButton } from "./shell/RevealButton";
 
 interface Props {
@@ -46,42 +51,42 @@ export function KeyValueEditor({ rows, onChange, keyPlaceholder = "Key", valuePl
   };
 
   return (
-    <table className="kv">
-      <thead>
-        <tr>
-          <th className="kv-check" />
-          <th>{keyPlaceholder}</th>
-          <th>{valuePlaceholder}</th>
-          {secrets && <th className="kv-secret" />}
-          <th className="kv-del" />
-        </tr>
-      </thead>
-      <tbody>
+    <Table className="kv">
+      <TableHeader>
+        <TableRow className="h-[calc(36px*var(--ui-scale,1))] hover:bg-transparent">
+          <TableHead className="kv-check h-[calc(36px*var(--ui-scale,1))] w-8 border-b border-[var(--border-hairline)] px-2 py-0" />
+          <TableHead className="h-[calc(36px*var(--ui-scale,1))] border-b border-[var(--border-hairline)] px-2 py-0">{keyPlaceholder}</TableHead>
+          <TableHead className="h-[calc(36px*var(--ui-scale,1))] border-b border-[var(--border-hairline)] px-2 py-0">{valuePlaceholder}</TableHead>
+          {secrets && <TableHead className="kv-secret h-[calc(36px*var(--ui-scale,1))] w-16 border-b border-[var(--border-hairline)] px-2 py-0" />}
+          <TableHead className="kv-del h-[calc(36px*var(--ui-scale,1))] w-8 border-b border-[var(--border-hairline)] px-2 py-0" />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map((row, i) => {
           const isTrailing = i === rows.length - 1 && row.key === "" && row.value === "";
           const literal = literalRows?.has(i) === true;
           const hintId = `${uid}-literal-${row.id}`;
           return (
-            <tr key={row.id} className={row.enabled ? "" : "disabled"}>
-              <td className="kv-check">
+            <TableRow key={row.id} className={cn(!row.enabled && "disabled opacity-60")}>
+              <TableCell className="kv-check w-8 px-2 py-1">
                 {!isTrailing && (
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={row.enabled}
-                    onChange={(e) => update(row.id, { enabled: e.target.checked })}
+                    onCheckedChange={(checked) => update(row.id, { enabled: checked === true })}
                     aria-label="Enabled"
                   />
                 )}
-              </td>
-              <td>
-                <input
+              </TableCell>
+              <TableCell className="px-1.5 py-1">
+                <Input
                   value={row.key}
                   placeholder={keyPlaceholder}
                   onChange={(e) => update(row.id, { key: e.target.value })}
                   spellCheck={false}
+                  className="h-7 border-transparent bg-transparent font-mono text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
                 />
-              </td>
-              <td className={literal ? "kv-literal" : undefined}>
+              </TableCell>
+              <TableCell className={cn("px-1.5 py-1", literal && "kv-literal")}>
                 {placeholderVars && !row.secret ? (
                   <PlaceholderInput
                     aria-describedby={literal ? hintId : undefined}
@@ -91,9 +96,10 @@ export function KeyValueEditor({ rows, onChange, keyPlaceholder = "Key", valuePl
                     data-row-value={row.id}
                     onChange={(value) => update(row.id, { value })}
                     spellCheck={false}
+                    className="h-7 border-transparent bg-transparent font-mono text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
                   />
                 ) : (
-                  <input
+                  <Input
                     value={row.value}
                     placeholder={valuePlaceholder}
                     data-row-value={row.id}
@@ -105,42 +111,54 @@ export function KeyValueEditor({ rows, onChange, keyPlaceholder = "Key", valuePl
                     autoComplete={row.secret ? "new-password" : undefined}
                     aria-label={row.secret ? `${row.key || "Variable"} value (secret)` : undefined}
                     aria-describedby={literal ? hintId : undefined}
+                    className="h-7 border-transparent bg-transparent font-mono text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
                   />
                 )}
                 {literal && <LiteralSecretBadge id={hintId} />}
-              </td>
+              </TableCell>
               {secrets && (
-                <td className="kv-secret">
+                <TableCell className="kv-secret w-16 px-1.5 py-1">
                   {!isTrailing && (
-                    <>
-                      <button
-                        className={`icon-btn ${row.secret ? "on" : ""}`}
+                    <div className="flex items-center gap-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        className={cn("icon-btn", row.secret && "on text-primary")}
                         onClick={() => update(row.id, { secret: row.secret ? undefined : true })}
                         aria-pressed={!!row.secret}
                         aria-label={row.secret ? "Secret: on" : "Mark as secret"}
                         title={row.secret ? "Secret: masked on screen and left out of exports. Click to turn off." : "Mark as secret (mask it on screen, leave it out of exports)"}
                       >
-                        <LockIcon />
-                      </button>
+                        <Lock className="size-3.5" />
+                      </Button>
                       {row.secret && (
                         <RevealButton shown={revealed.has(row.id)} onToggle={() => reveal(row.id)} subject={row.key || undefined} />
                       )}
-                    </>
+                    </div>
                   )}
-                </td>
+                </TableCell>
               )}
-              <td className="kv-del">
+              <TableCell className="kv-del w-8 px-1.5 py-1">
                 {!isTrailing && (
-                  <button className="icon-btn" onClick={() => remove(row.id)} title="Remove row" aria-label="Remove row">
-                    <CloseIcon />
-                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="icon-btn"
+                    onClick={() => remove(row.id)}
+                    title="Remove row"
+                    aria-label="Remove row"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
                 )}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           );
         })}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 

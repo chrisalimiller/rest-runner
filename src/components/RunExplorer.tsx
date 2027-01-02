@@ -1,5 +1,13 @@
-import { currentMasker, storedSecrets } from "../lib/secrets";
+import { ArrowLeft, Download, GitCompare, Play, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { alignCells, cellDisplay, displayLabels } from "../lib/capture";
 import { statusClass, formatDateTime, formatTime } from "../lib/format";
 import { toCsvReport, toHtmlReport, reportFileName } from "../lib/report";
@@ -7,11 +15,11 @@ import { durationOf, endText, runStats, statusLabel, type Run } from "../lib/run
 import { getRun } from "../lib/runStore";
 import { saveTextFile } from "../lib/saveFile";
 import { urlLabel, urlValueColumns, type UrlLabel } from "../lib/runUrl";
+import { currentMasker, storedSecrets } from "../lib/secrets";
 import { keepSelected } from "../lib/selection";
 import { CallDetail } from "./CallDetail";
 import { RunCompare } from "./RunCompare";
 import "./runExplorer.css";
-import { ArrowLeftIcon } from "./shell/Icons";
 
 interface Props {
   runId: string;
@@ -36,10 +44,10 @@ function formatDuration(ms: number): string {
 export function UrlCell({ label: { url, path, values } }: { label: UrlLabel }) {
   const named = values?.map(({ name, value }) => `${name}=${value}`) ?? [];
   return (
-    <td className="url-cell" title={[url, ...named].join("\n")}>
+    <TableCell className="url-cell" title={[url, ...named].join("\n")}>
       <span aria-hidden="true">{values ? values.map((v) => v.shown).join(" · ") : path}</span>
       <span className="visually-hidden">{[url, ...named].join(", ")}</span>
-    </td>
+    </TableCell>
   );
 }
 
@@ -53,9 +61,9 @@ export function RunSummary({ run, mask, onOpenRun }: { run: Run; mask: (text: st
       {run.rerunOf && (
         <>
           {" · "}
-          <button className="link-btn" onClick={() => onOpenRun?.(run.rerunOf!)}>
+          <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onOpenRun?.(run.rerunOf!)}>
             Re-run of failed rows
-          </button>
+          </Button>
         </>
       )}
     </p>
@@ -121,9 +129,9 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
   if (run === null || !stats)
     return (
       <section className="explorer">
-        <button className="link-btn" onClick={onBack}>
-          <ArrowLeftIcon label="←" /> Back to request
-        </button>
+        <Button variant="ghost" size="sm" className="-ml-2 mb-2 text-muted-foreground hover:text-foreground" onClick={onBack}>
+          <ArrowLeft className="size-3.5" /> Back to request
+        </Button>
         <p className="muted">This run could not be found. It may have been removed.</p>
       </section>
     );
@@ -157,66 +165,76 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
 
   return (
     <section className="explorer run-explorer">
-      <div className={`explorer-head ${run.urlTemplate.length > 80 ? "long-url" : ""}`}>
+      <div className={cn("explorer-head", run.urlTemplate.length > 80 && "long-url")}>
         <div>
-          <button className="link-btn" onClick={onBack}>
-            <ArrowLeftIcon label="←" /> Back to request
-          </button>
-          <h2>{run.requestName}</h2>
+          <Button variant="ghost" size="sm" className="-ml-2 mb-1 h-7 text-muted-foreground hover:text-foreground" onClick={onBack}>
+            <ArrowLeft className="size-3.5" /> Back to request
+          </Button>
+          <h2 className="text-foreground">{run.requestName}</h2>
           <RunSummary run={run} mask={mask} onOpenRun={onOpenRun} />
-          {run.broken && <p className="small warning" role="note">{run.broken}</p>}
+          {run.broken && (
+            <Alert variant="warning" className="mt-2 py-2" role="note">
+              <AlertDescription className="text-xs">{run.broken}</AlertDescription>
+            </Alert>
+          )}
         </div>
         <div className="explorer-actions">
           {onLoadRequest && (
-            <button className="secondary" onClick={() => onLoadRequest(run)} title="Open the request as it was when this run started">
-              Load this request
-            </button>
+            <Button variant="secondary" size="sm" onClick={() => onLoadRequest(run)} title="Open the request as it was when this run started">
+              <Play className="size-3.5" /> Load this request
+            </Button>
           )}
-          <button className="secondary" onClick={() => setComparing(true)} title="Compare this run with another saved run of the same request">
-            Compare with…
-          </button>
-          <button className="secondary" onClick={() => void exportReport("html")}>
-            Export HTML report
-          </button>
-          <button className="secondary" onClick={() => void exportReport("csv")}>
-            Export CSV report
-          </button>
-          <button
-            className="secondary danger"
+          <Button variant="secondary" size="sm" onClick={() => setComparing(true)} title="Compare this run with another saved run of the same request">
+            <GitCompare className="size-3.5" /> Compare with…
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void exportReport("html")}>
+            <Download className="size-3.5" /> Export HTML report
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => void exportReport("csv")}>
+            <Download className="size-3.5" /> Export CSV report
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-destructive/40 text-destructive hover:bg-destructive/15 hover:text-destructive"
             onClick={() => {
               onDelete(run.id);
             }}
           >
-            Delete
-          </button>
+            <Trash2 className="size-3.5" /> Delete
+          </Button>
         </div>
       </div>
-      {message && <p className="small save-message">{message}</p>}
+      {message && (
+        <Alert className="py-2 text-xs">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      )}
 
       <div className="stat-cards">
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>
             {stats.sent} / {run.totalRows}
           </b>
           <span>sent{stats.notSent > 0 ? ` · ${stats.notSent} not sent` : ""}</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b className="status ok">{stats.passed}</b>
           <span>passed</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b className={stats.failed ? "status bad" : ""}>{stats.failed}</b>
           <span>failed{stats.connectionErrors ? ` (${stats.connectionErrors} no response)` : ""}</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>{formatDuration(stats.wallMs)}</b>
           <span>total time</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>{stats.avgMs} ms</b>
           <span>average</span>
         </div>
-        <div className="stat">
+        <div className="stat rounded-lg border border-border bg-card">
           <b>{stats.p95Ms} ms</b>
           <span>95th percentile</span>
         </div>
@@ -224,22 +242,37 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
 
       <div className="explorer-meta small">
         <span className="muted">Status codes:</span>
-        {stats.statusCounts.map(([s, n]) => (
-          <button
-            key={s}
-            className={`chip ${status === s ? "active" : ""} ${s === "Error" || s === "Not sent" || Number(s) >= 400 ? "bad" : Number(s) < 300 ? "ok" : ""}`}
-            onClick={() => setStatus(status === s ? null : s)}
-            title="Filter by this status"
-          >
-            {s} × {n}
-          </button>
-        ))}
-        <button className="link-btn" onClick={() => setShowLog((v) => !v)}>
+        {stats.statusCounts.map(([s, n]) => {
+          const isBad = s === "Error" || s === "Not sent" || Number(s) >= 400;
+          const isOk = Number(s) < 300;
+          const active = status === s;
+          return (
+            <Button
+              key={s}
+              variant="ghost"
+              size="xs"
+              onClick={() => setStatus(active ? null : s)}
+              title="Filter by this status"
+              className="h-auto cursor-pointer border-0 bg-transparent p-0 hover:bg-transparent"
+            >
+              <Badge
+                variant={active ? (isBad ? "destructive" : isOk ? "success" : "default") : isBad ? "destructive" : isOk ? "success" : "outline"}
+                className={cn(
+                  "rounded-md px-2 py-0.5 text-[11px] transition-colors",
+                  active && "ring-1 ring-ring",
+                )}
+              >
+                {s} × {n}
+              </Badge>
+            </Button>
+          );
+        })}
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => setShowLog((v) => !v)}>
           {showLog ? "Hide run log" : `Show run log (${run.log.length})`}
-        </button>
+        </Button>
       </div>
       {showLog && (
-        <ul className="run-log small">
+        <ul className="run-log small rounded-lg border border-border bg-card">
           {run.log.map((l, i) => (
             <li key={i}>
               <time>{formatTime(l.at, { seconds: true })}</time> {l.message}
@@ -251,61 +284,86 @@ export function RunExplorer({ runId, onBack, onDelete, onLoadRequest, onOpenRun 
       <div className="explorer-body">
         <div className="results-list">
           <div className="results-toolbar">
-            {(["all", "passed", "failed"] as const).map((f) => (
-              <label key={f} className="radio">
-                <input type="radio" checked={filter === f} onChange={() => setFilter(f)} />
-                {f === "all" ? `All (${stats.completed})` : f === "passed" ? `Passed (${stats.passed})` : `Failed (${stats.failed})`}
-              </label>
-            ))}
-            <input
-              className="search"
+            <RadioGroup
+              value={filter}
+              onValueChange={(v) => setFilter(v as ResultFilter)}
+              className="flex flex-row items-center gap-3"
+              aria-label="Filter calls"
+            >
+              {(["all", "passed", "failed"] as const).map((f) => {
+                const id = `run-explorer-filter-${f}`;
+                return (
+                  <div key={f} className="flex items-center gap-1.5">
+                    <RadioGroupItem value={f} id={id} />
+                    <Label htmlFor={id} className="cursor-pointer text-xs font-normal text-foreground">
+                      {f === "all" ? `All (${stats.completed})` : f === "passed" ? `Passed (${stats.passed})` : `Failed (${stats.failed})`}
+                    </Label>
+                  </div>
+                );
+              })}
+            </RadioGroup>
+            <Input
+              className="search ml-auto h-7 max-w-[260px] text-xs"
               type="search"
               placeholder="Search row, URL, value, note"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="results-scroll" tabIndex={0} onKeyDown={onKeyDown}>
-            <table className="results" style={{ "--captures": captured.length } as React.CSSProperties}>
-              <thead>
-                <tr>
-                  <th>Row</th>
-                  <th>Status</th>
-                  <th>Time</th>
-                  <th>{valueColumns ? "CSV values" : "URL"}</th>
+          <div className="results-scroll rounded-md border border-border" tabIndex={0} onKeyDown={onKeyDown}>
+            <Table className="results" style={{ "--captures": captured.length } as React.CSSProperties}>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Row</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Time</TableHead>
+                  <TableHead>{valueColumns ? "CSV values" : "URL"}</TableHead>
                   {captured.map((c, i) => (
-                    <th key={c.ruleId} className="capture-col" title={c.path}>
+                    <TableHead key={c.ruleId} className="capture-col" title={c.path}>
                       {capturedLabels[i]}
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((e) => (
-                  <tr key={e.index} className={`${selected === e.index ? "selected" : ""} ${e.failed ? "failed" : ""}`} onClick={() => setSelected(e.index)}>
-                    <td>{e.index + 1}</td>
-                    <td>
-                      <span className={`status ${e.sent !== false && e.outcome.ok ? statusClass(e.outcome.response.status) : "bad"}`}>{statusLabel(e.outcome, e.sent)}</span>
-                    </td>
-                    <td>{durationOf(e.outcome)} ms</td>
-                    <UrlCell label={urlLabel(e, valueColumns, mask)} />
-                    {alignCells(captured, e.captures).map((c, i) => {
-                      const d = cellDisplay(c);
-                      return (
-                        <td key={captured[i].ruleId} className={`capture-cell cap-${d.tone}`} title={mask(d.text)}>
-                          {mask(d.text)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visible.map((e) => {
+                  const cls = e.sent !== false && e.outcome.ok ? statusClass(e.outcome.response.status) : "bad";
+                  return (
+                    <TableRow
+                      key={e.index}
+                      data-state={selected === e.index ? "selected" : undefined}
+                      className={cn("cursor-pointer", selected === e.index && "selected", e.failed && "failed")}
+                      onClick={() => setSelected(e.index)}
+                    >
+                      <TableCell className="tabular-nums text-muted-foreground">{e.index + 1}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={cls === "ok" ? "success" : cls === "warn" ? "warning" : "destructive"}
+                          className={cn("rounded-sm px-1.5 py-0 font-mono text-[11px] status", cls)}
+                        >
+                          {statusLabel(e.outcome, e.sent)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">{durationOf(e.outcome)} ms</TableCell>
+                      <UrlCell label={urlLabel(e, valueColumns, mask)} />
+                      {alignCells(captured, e.captures).map((c, i) => {
+                        const d = cellDisplay(c);
+                        return (
+                          <TableCell key={captured[i].ruleId} className={`capture-cell cap-${d.tone}`} title={mask(d.text)}>
+                            {mask(d.text)}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
             {filtered.length === 0 && <p className="muted small pad">No calls match.</p>}
             {filtered.length > visible.length && (
-              <button className="link-btn show-more" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+              <Button variant="link" size="xs" className="link-btn show-more text-xs" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
                 Showing {visible.length} of {filtered.length}. Show {Math.min(PAGE_SIZE, filtered.length - visible.length)} more
-              </button>
+              </Button>
             )}
           </div>
         </div>

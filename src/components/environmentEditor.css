@@ -18,8 +18,8 @@
 .envdlg .dlg-scroll {
   flex: 0 1 auto;
   min-height: 0;
-  background: color-mix(in srgb, var(--bg-inset) 45%, transparent);
-  border: 1px solid var(--border-muted);
+  background: color-mix(in srgb, var(--bg-inset) 55%, transparent);
+  border: 1px solid var(--border-hairline, var(--border-muted));
   border-radius: var(--r-md);
 }
 
@@ -62,16 +62,18 @@
 }
 
 .envdlg .dlg-foot .secondary {
-  background: var(--btn-hover);
-  border-color: var(--border-strong);
-  color: var(--text);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .envdlg .dlg-foot .secondary:hover:not(:disabled) {
-    background: var(--bg-hover);
-    border-color: var(--border-hover);
+    background: color-mix(in srgb, var(--accent) 88%, #000);
+    border-color: color-mix(in srgb, var(--accent) 88%, #000);
+    color: var(--accent-text);
   }
 }
 
@@ -85,28 +87,30 @@
 
 .envdlg .envdlg-action {
   height: calc(26px * var(--ui-scale));
-  padding: 0 8px;
+  padding: 0 9px;
   background: transparent;
-  border-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
   box-shadow: none;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: var(--fs-sm);
+  font-weight: 500;
 }
 
 .envdlg .envdlg-action.danger {
-  color: color-mix(in srgb, var(--bad) 75%, var(--muted));
+  color: color-mix(in srgb, var(--bad) 85%, var(--text-soft));
 }
 
 @media (hover: hover) and (pointer: fine) {
   .envdlg .envdlg-action:hover:not(:disabled) {
     background: var(--bg-hover);
-    border-color: transparent;
+    border-color: var(--border-muted);
     color: var(--text);
   }
 
   .envdlg .envdlg-action.danger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--bad) 12%, transparent);
-    border-color: transparent;
+    background: color-mix(in srgb, var(--bad) 14%, transparent);
+    border-color: color-mix(in srgb, var(--bad) 30%, transparent);
     color: var(--bad);
   }
 }
@@ -211,6 +215,32 @@
   padding: 3px 0 3px 3px;
 }
 
+.envdlg-swatches .env-swatch {
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  min-width: calc(18px * var(--ui-scale));
+  min-height: calc(18px * var(--ui-scale));
+  padding: 0;
+  border-radius: 50%;
+  transition: transform var(--dur-fast) var(--ease-out), outline-color var(--dur-fast) var(--ease-out);
+}
+
+.envdlg-swatches .env-swatch.none {
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, transparent 45%, var(--muted) 45%, var(--muted) 55%, transparent 55%), var(--bg);
+}
+
+.envdlg-swatches .env-swatch.none.on {
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, transparent 45%, var(--muted) 45%, var(--muted) 55%, transparent 55%), var(--bg);
+  outline: 1.5px solid var(--text);
+  outline-offset: 1.5px;
+}
+
+.envdlg-swatches .env-swatch:hover {
+  transform: scale(1.12);
+}
+
 .envdlg-swatches .env-swatch:focus-visible {
   outline: 2px solid var(--accent-fg);
   outline-offset: 2px;
@@ -220,19 +250,14 @@
 .envdlg-name-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
-/* Keep the trailing empty row's input aligned with rows that show a checkbox. */
-.envdlg-name-cell:not(:has(input[type="checkbox"])) {
-  padding-left: 20px;
-}
-
-/* Optical datum alignment: Variable header snaps to checkbox (14px) + gap (6px) + td (6px) + input border/pad (9px);
+/* Optical datum alignment: Variable header snaps to checkbox (16px) + gap (8px) + td (6px) + input border/pad (9px);
    Value header snaps to td (6px) + input border/pad (9px). */
 .envdlg-vars th:first-child {
-  padding-left: 35px;
+  padding-left: 39px;
 }
 
 .envdlg-vars th:nth-child(2) {
@@ -244,6 +269,17 @@
   padding-left: 6px;
   padding-right: 6px;
   text-align: center;
+}
+
+.envdlg-vars td.col-secret,
+.envdlg-vars td.col-show {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.envdlg-vars td.col-secret input[type="checkbox"] {
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .envdlg-name-cell input:not([type="checkbox"]) {
@@ -326,7 +362,7 @@
 }
 
 .envdlg-vars .col-show {
-  width: 64px;
+  width: 72px;
   text-align: center;
 }
 

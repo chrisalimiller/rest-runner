@@ -1,7 +1,9 @@
+import { Check, X } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import type { CurlNote } from "../../lib/curlImport";
 import type { VarSwap } from "../../lib/curlVariables";
 import "./curlImport.css";
-import { CloseIcon, CheckIcon } from "../shell/Icons";
 
 interface Props {
   summary: string;
@@ -31,52 +33,54 @@ export function CurlBanner({ summary, swaps, envName, usingVars, notes, onToggle
   const names = [...new Set(swaps.map((s) => s.name))];
   const env = envName || "the selected environment";
   return (
-    <div className="curl-banner" role="status">
+    <Alert variant="info" role="status" className="curl-banner block mt-2 px-3 py-2">
       <div className="curl-banner-head">
-        <strong>Filled from a cURL command</strong>
-        <span className="muted curl-banner-summary">{summary}</span>
+        <strong className="text-foreground font-semibold">Filled from a cURL command</strong>
+        <span className="muted curl-banner-summary text-muted-foreground">{summary}</span>
         <span className="curl-banner-gap" />
-        <button className="link-btn" onClick={onUndo}>
+        <Button variant="link" size="xs" onClick={onUndo}>
           Undo
-        </button>
-        <button className="link-btn muted" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
-          <CloseIcon />
-        </button>
+        </Button>
+        <Button variant="ghost" size="icon-xs" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
+          <X className="size-3.5" aria-hidden />
+        </Button>
       </div>
-      <ul className="curl-banner-notes">
-        {names.length > 0 && (
-          <li>
-            {usingVars ? (
-              <>
-                <span className="curl-mark ok"><CheckIcon label="✓" /></span> Used {listNames(names)} from {env} where the values matched.{" "}
-                <button className="link-btn" onClick={onToggleVars}>
-                  Keep literal values
-                </button>
-              </>
-            ) : (
-              <>
-                <span className="curl-mark muted">·</span> Kept the literal values.{" "}
-                <button className="link-btn" onClick={onToggleVars}>
-                  Use variables
-                </button>
-              </>
-            )}
-          </li>
-        )}
-        {notes.map((n, i) => (
-          <li key={i}>
-            <span className={`curl-mark ${n.level === "warn" ? "warn" : "muted"}`}>{n.level === "warn" ? "!" : "·"}</span> {n.text}
-            {n.action === "keep-json" && onKeepJson && (
-              <>
-                {" "}
-                <button className="link-btn" onClick={onKeepJson}>
-                  Keep as JSON
-                </button>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+      <AlertDescription className="block col-start-1 mt-1">
+        <ul className="curl-banner-notes">
+          {names.length > 0 && (
+            <li>
+              {usingVars ? (
+                <>
+                  <span className="curl-mark ok inline-flex align-middle"><Check className="size-3.5" aria-label="✓" /></span> Used {listNames(names)} from {env} where the values matched.{" "}
+                  <Button variant="link" size="xs" className="h-auto p-0" onClick={onToggleVars}>
+                    Keep literal values
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <span className="curl-mark muted">·</span> Kept the literal values.{" "}
+                  <Button variant="link" size="xs" className="h-auto p-0" onClick={onToggleVars}>
+                    Use variables
+                  </Button>
+                </>
+              )}
+            </li>
+          )}
+          {notes.map((n, i) => (
+            <li key={i}>
+              <span className={`curl-mark ${n.level === "warn" ? "warn" : "muted"}`}>{n.level === "warn" ? "!" : "·"}</span> {n.text}
+              {n.action === "keep-json" && onKeepJson && (
+                <>
+                  {" "}
+                  <Button variant="link" size="xs" className="h-auto p-0" onClick={onKeepJson}>
+                    Keep as JSON
+                  </Button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
   );
 }

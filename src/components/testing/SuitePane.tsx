@@ -1,4 +1,6 @@
+import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { getActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { environmentVars, guardFor, type Environment } from "../../lib/environments";
 import { ensureScheduleFlow, scheduleEnvironmentId } from "../../lib/flows/suiteSchedule";
@@ -14,7 +16,6 @@ import type { TestRun } from "../../lib/testing/testRun";
 import { lastTestRunOf } from "../../lib/testing/testRunStore";
 import type { TestCase, TestSuite } from "../../lib/testing/types";
 import { useProductionConfirm } from "../shell/ConfirmProductionDialog";
-import { CloseIcon } from "../shell/Icons";
 import { Modal } from "../shell/Modal";
 import { useToast } from "../shell/Toast";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
@@ -166,9 +167,9 @@ export function SuitePane({ suiteId, active, environments, prepareRunEnvironment
         <Modal sheet label="Run settings and data" onClose={() => suiteViews.set(suite.id, { settingsOpen: false })}>
           <div className="modal-head">
             <h3>Run settings &amp; data</h3>
-            <button className="icon-btn" onClick={() => suiteViews.set(suite.id, { settingsOpen: false })} aria-label="Close">
-              <CloseIcon />
-            </button>
+            <Button variant="ghost" size="icon-sm" onClick={() => suiteViews.set(suite.id, { settingsOpen: false })} aria-label="Close">
+              <X className="size-4" />
+            </Button>
           </div>
           <div className="sheet-body">
             <SuiteSettings suite={suite} onChange={updateSuite} envVarNames={Object.keys(envVars)} />

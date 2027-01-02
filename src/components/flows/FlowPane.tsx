@@ -1,3 +1,11 @@
+import { AlertTriangle, Clock, Copy, Download, MoreHorizontal, Play, Redo2, Square, Trash2, Undo2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { closeStep, editFlow, findFlow, flowViews, stepHistory, type FlowView } from "../../lib/flows/flowView";
 import { readSteps, resolveFlowView, setSavedFlowView, type FlowViewMode } from "../../lib/flows/steps";
 import { formatMs as formatRunMs, whenLabel } from "../../lib/earlierSends";
@@ -28,8 +36,6 @@ import { libraryStore, useLibrary } from "../../lib/library/libraryStore";
 import type { Flow, FlowNode, FlowRun, FlowRunSummary } from "../../lib/flows/types";
 import { hasErrors, validateFlow } from "../../lib/flows/validate";
 import type { CaseResult } from "../../lib/testing/types";
-import { CopyIcon, TrashIcon, AlertIcon, ClockIcon, UndoIcon, RedoIcon, ExportIcon, PlayFilledIcon } from "../shell/Icons";
-import { OverflowMenu } from "../shell/OverflowMenu";
 import { MOD_KEY } from "../shell/TopBar";
 import { EarlierRuns } from "../EarlierRuns";
 import { useDeferredDelete } from "../shell/useDeferredDelete";
@@ -354,39 +360,49 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
   if (!flow) return null;
   return (
     <div ref={layoutRef} className="flow-pane" style={{ "--panel-w": `${panel.width}px`, "--palette-w": `${palette}px` } as React.CSSProperties}>
-      <main className="flow-main">
-        <div className="flow-head">
+      <div className="flow-head">
           {readOnly ? (
-            <div className="flow-viewing">
-              <span>
-                Viewing the run of <strong>{viewed.flowName}</strong> from {formatDateTime(viewed.startedAt)}, as the flow was then.
+            <div className="flow-viewing flex w-full items-center gap-2">
+              <span className="flex-1 text-xs text-muted-foreground">
+                Viewing the run of <strong className="text-foreground">{viewed.flowName}</strong> from {formatDateTime(viewed.startedAt)}, as the flow was then.
               </span>
-              <button className="secondary" onClick={() => openReport(viewed.id)}>
+              <Button variant="secondary" size="sm" onClick={() => openReport(viewed.id)}>
                 Open report
-              </button>
-              <button
-                className="secondary"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => {
                   set({ viewed: null });
                   if (!saved) onGone();
                 }}
               >
                 Back to editing
-              </button>
+              </Button>
             </div>
           ) : (
             <>
               <div className="flow-title">
                 <div className="flow-title-row">
-                  <input className="flow-name" value={flow.name} onChange={(e) => editFlow({ ...flow, name: e.target.value }, "name")} aria-label="Flow name" placeholder="Flow name" title={flow.name || undefined} />
+                  <Input
+                    className="flow-name h-7 border-transparent bg-transparent px-1.5 text-[14px] font-semibold shadow-none hover:border-border/60 focus-visible:border-ring focus-visible:bg-background"
+                    value={flow.name}
+                    onChange={(e) => editFlow({ ...flow, name: e.target.value }, "name")}
+                    aria-label="Flow name"
+                    placeholder="Flow name"
+                    title={flow.name || undefined}
+                  />
                   {lastSummary && (
-                    <span className={`flow-last-summary ${lastSummary.tone ? `tone-${lastSummary.tone}` : ""}`}>
+                    <Badge
+                      variant={lastSummary.tone === "ok" ? "success" : lastSummary.tone === "warn" ? "warning" : lastSummary.tone === "bad" ? "destructive" : "secondary"}
+                      className={cn("flow-last-summary shrink-0 px-2 py-0 text-[10px]", lastSummary.tone && `tone-${lastSummary.tone}`)}
+                    >
                       {lastSummary.text}
-                    </span>
+                    </Badge>
                   )}
                 </div>
-                <input
-                  className="flow-desc"
+                <Input
+                  className="flow-desc h-6 border-transparent bg-transparent px-1.5 text-[12px] text-muted-foreground shadow-none hover:border-border/60 focus-visible:border-ring focus-visible:bg-background focus-visible:text-foreground"
                   value={flow.description}
                   onChange={(e) => editFlow({ ...flow, description: e.target.value }, "description")}
                   aria-label="Description"
@@ -394,102 +410,134 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
                   placeholder="What this flow checks (optional)"
                 />
               </div>
-              <span className="flex-gap" />
               {notice && (
                 <span className="small notice" role="status" title={notice}>
                   {notice}
                 </span>
               )}
               {selected && warningCount > 0 && (
-                <button className="warning-chip" onClick={closeSettings} title="Show the list of warnings">
-                  <AlertIcon size={12} label="⚠" /> {warningCount} warning{warningCount === 1 ? "" : "s"}
-                </button>
+                <Button variant="outline" size="xs" className="warning-chip shrink-0 gap-1 border-warning/40 bg-warning-subtle text-warning hover:bg-warning/15" onClick={closeSettings} title="Show the list of warnings">
+                  <AlertTriangle className="size-3" /> {warningCount} warning{warningCount === 1 ? "" : "s"}
+                </Button>
               )}
               {chip && (
-                <label className={`schedule-chip ${chip.enabled ? "on" : "off"}`} title={`${chip.label} · ${chip.environment}${chip.next ? ` · ${chip.next}` : ""}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
-                  <ClockIcon size={12} />
+                <div className={cn("schedule-chip flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px]", chip.enabled ? "on border-border bg-secondary/70 text-foreground" : "off border-border/60 bg-muted/40 text-muted-foreground")} title={`${chip.label} · ${chip.environment}${chip.next ? ` · ${chip.next}` : ""}${chip.count > 1 ? ` (first of ${chip.count} schedules)` : ""}. Runs only while the app is open.`}>
+                  <Clock className="size-3 shrink-0" />
                   <span className="schedule-text">
                     {chip.label} ·{" "}
                     {chip.env && chip.env.color && chip.env.color !== "none" && <span className="env-dot" style={{ background: ENV_COLOR_VARS[chip.env.color] }} aria-hidden />}
                     {chip.environment}
                     {chip.next ? ` · ${chip.next}` : ""}
                   </span>
-                  <input
-                    type="checkbox"
-                    role="switch"
+                  <Switch
                     checked={chip.enabled}
                     aria-label={`Schedule ${chip.label}`}
-                    onChange={(e) => flow.nodes.forEach((n) => n.type === "schedule" && n.id === chip.nodeId && updateNode({ ...n, enabled: e.target.checked }))}
+                    onCheckedChange={(checked) => flow.nodes.forEach((n) => n.type === "schedule" && n.id === chip.nodeId && updateNode({ ...n, enabled: checked }))}
+                    className="h-4 w-7 [&_[data-slot=switch-thumb]]:size-3 [&_[data-slot=switch-thumb]]:data-[state=checked]:translate-x-3"
                   />
-                </label>
+                </div>
               )}
               {flowRunning && live && <RunningLine flow={flow} run={live} />}
-              <div className="flow-head-actions">
-                <button className="icon-btn" data-history onClick={() => step("undo")} disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Undo" title={`Undo (${MOD_KEY}+Z)`}>
-                  <UndoIcon />
-                </button>
-                <button className="icon-btn" data-history onClick={() => step("redo")} disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")} aria-label="Redo" title={`Redo (${MOD_KEY}+Shift+Z)`}>
-                  <RedoIcon />
-                </button>
-                <OverflowMenu
-                  label="Flow actions"
-                  items={[
-                    { label: "Export", icon: <ExportIcon />, onSelect: () => void exportFlows([flow]).then((text) => text && setNotice(text)), title: "Save this flow, with the suites and saved requests it runs, to a file" },
-                    { label: "Duplicate", icon: <CopyIcon />, onSelect: onDuplicate },
-                    { label: "Delete flow", icon: <TrashIcon />, onSelect: onDelete, danger: true, separated: true, disabled: flowRunning, title: flowRunning ? "Stop the run first" : "Its saved runs are kept" },
-                  ]}
-                />
-                <div
-                  className="segmented flow-mode-switch"
-                  role="radiogroup"
-                  aria-label="Flow view"
-                  onKeyDown={(e) => {
-                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                    e.preventDefault();
-                    const next: FlowViewMode = activeView === "steps" ? "map" : "steps";
-                    switchView(next);
-                  }}
+              <div className="flow-head-actions flex items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  data-history
+                  onClick={() => step("undo")}
+                  disabled={!flowStack || !canUndo(flowStack) || (flowRunning && activeView === "steps")}
+                  aria-label="Undo"
+                  title={`Undo (${MOD_KEY}+Z)`}
                 >
-                  {(["steps", "map"] as const).map((m) => {
-                    const on = activeView === m;
-                    return (
-                      <button
+                  <Undo2 className="size-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  data-history
+                  onClick={() => step("redo")}
+                  disabled={!flowStack || !canRedo(flowStack) || (flowRunning && activeView === "steps")}
+                  aria-label="Redo"
+                  title={`Redo (${MOD_KEY}+Shift+Z)`}
+                >
+                  <Redo2 className="size-3.5" />
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="Flow actions">
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onSelect={() => void exportFlows([flow]).then((text) => text && setNotice(text))}
+                      title="Save this flow, with the suites and saved requests it runs, to a file"
+                    >
+                      <Download className="size-3.5" />
+                      Export
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={onDuplicate}>
+                      <Copy className="size-3.5" />
+                      Duplicate
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={onDelete}
+                      disabled={flowRunning}
+                      title={flowRunning ? "Stop the run first" : "Its saved runs are kept"}
+                    >
+                      <Trash2 className="size-3.5" />
+                      Delete flow
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Tabs
+                  variant="segmented"
+                  size="md"
+                  value={activeView}
+                  onValueChange={(value) => {
+                    if (value === "steps" || value === "map") switchView(value);
+                  }}
+                  className="flow-mode-switch shrink-0 gap-0"
+                >
+                  <TabsList aria-label="Flow view">
+                    {(["steps", "map"] as const).map((m) => (
+                      <TabsTrigger
                         key={m}
                         ref={(el) => { modeRadioRefs.current[m] = el; }}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        tabIndex={on ? 0 : -1}
-                        className={on ? "on" : ""}
-                        onClick={() => switchView(m)}
+                        value={m}
                       >
                         {m === "steps" ? "Steps" : "Map"}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
                 {/* Run and Stop are one button element, so focus stays on it after a confirmation. */}
                 {flowRunning ? (
-                  <button ref={runButton} className="send cancel" onClick={() => current && stop(current.id)}>
-                    Stop
-                  </button>
+                  <Button ref={runButton} variant="destructive" size="sm" className="send cancel shrink-0 gap-1.5" onClick={() => current && stop(current.id)}>
+                    <Square className="size-3 fill-current" /> Stop
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     ref={runButton}
-                    className={`send ${guard ? "guarded" : ""}`}
+                    variant={guard ? "guarded" : "primary"}
+                    size="sm"
+                    className={cn("send shrink-0 gap-1.5", guard && "guarded")}
                     style={guardStyle(guard) as React.CSSProperties | undefined}
                     onClick={() => runByHand(flow, "Run flow", runEntry?.id)}
                     disabled={hasErrors(problems)}
                     title={hasErrors(problems) ? "Fix the problems listed on the right first" : hasStart ? "Run the flow from its Start step" : "Run the flow from its Schedule step now"}
                   >
-                    <PlayFilledIcon size={10} /> {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
-                  </button>
+                    <Play className="size-3 fill-current" /> {guard ? guard.run : "Run"}{warningCount > 0 && ` · ${warningCount} warning${warningCount === 1 ? "" : "s"}`}
+                  </Button>
                 )}
               </div>
             </>
           )}
         </div>
-        {activeView === "steps" && stepsModel ? (
+      <div className="flow-body">
+        <main className="flow-main">
+          {activeView === "steps" && stepsModel ? (
           <StepsView
             flowId={flowId}
             flow={flow}
@@ -532,74 +580,75 @@ export function FlowPane({ flowId, active, environments, prepareRunEnvironments,
             environmentId={appEnv?.id ?? null}
           />
         )}
-      </main>
-      <div
-        className="splitter flows-panel-splitter"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the right panel"
-        aria-valuenow={panel.width}
-        tabIndex={0}
-        onPointerDown={panel.onPointerDown}
-        onKeyDown={panel.onKeyDown}
-        onDoubleClick={panel.reset}
-      />
-      {selected && activeView === "steps" && !settingsOpen ? (
-        <StepDetailPanel
-          flowId={flowId}
-          flow={flow}
-          node={selected}
-          stepNumber={stepNumbers.get(selected.id)}
-          items={items}
-          env={flowEnv}
-          shownRun={shownRun}
-          liveSteps={live?.runId && live.runId === shownRun?.runId ? live.steps : undefined}
-          numbers={stepNumbers}
-          problems={problems}
-          singleResult={singleResults[selected.id]}
-          sendError={singleErrors[selected.id]}
-          flowRunning={flowRunning}
-          readOnly={readOnly}
-          askConfirm={confirmRun.askFor}
-          onOpenSettings={() => set({ settingsOpen: true })}
-          onClose={closeSettings}
+        </main>
+        <div
+          className="splitter flows-panel-splitter"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the right panel"
+          aria-valuenow={panel.width}
+          tabIndex={0}
+          onPointerDown={panel.onPointerDown}
+          onKeyDown={panel.onKeyDown}
+          onDoubleClick={panel.reset}
         />
-      ) : (
-        <>
-          {selected && !readOnly ? (
-            <NodeSettings
-              node={selected}
-              flow={flow}
-              envVars={environmentVars((activeView === "steps" ? flowEnv : appEnv) ?? undefined)}
-              items={items}
-              problems={problems}
-              scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
-              environments={environments}
-              appEnvironmentId={envId}
-              lastCall={selected.type === "run-request" ? lastCallOf(shownRun, selected.id) : undefined}
-              onChange={updateNode}
-              onDelete={() => deleteNode(selected.id)}
-              onClose={activeView === "steps" ? () => set({ settingsOpen: false }) : closeSettings}
-              onOpenSuite={onOpenSuite}
-              onOpenRequest={onOpenRequest}
-              locked={flowRunning}
-            />
-          ) : null}
-          {/* Settings overlay the run panel in the same reserved column. */}
-          <FlowRunPanel
+        {selected && activeView === "steps" && !settingsOpen ? (
+          <StepDetailPanel
+            flowId={flowId}
+            flow={flow}
+            node={selected}
+            stepNumber={stepNumbers.get(selected.id)}
+            items={items}
+            env={flowEnv}
+            shownRun={shownRun}
+            liveSteps={live?.runId && live.runId === shownRun?.runId ? live.steps : undefined}
+            numbers={stepNumbers}
             problems={problems}
-            run={shownRun}
-            currentEnvironment={appEnv}
-            inList={activeView === "steps"}
-            labelFor={labelFor}
-            onFocusNode={focusStep}
-            onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}
-            onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
-            earlier={<EarlierRuns kind="flow" itemId={flowId} hidden={runDelete.hidden} onOpen={openReport} />}
-            inert={Boolean(selected && !readOnly)}
+            singleResult={singleResults[selected.id]}
+            sendError={singleErrors[selected.id]}
+            flowRunning={flowRunning}
+            readOnly={readOnly}
+            askConfirm={confirmRun.askFor}
+            onOpenSettings={() => set({ settingsOpen: true })}
+            onClose={closeSettings}
           />
-        </>
-      )}
+        ) : (
+          <>
+            {selected && !readOnly ? (
+              <NodeSettings
+                node={selected}
+                flow={flow}
+                envVars={environmentVars((activeView === "steps" ? flowEnv : appEnv) ?? undefined)}
+                items={items}
+                problems={problems}
+                scheduleState={selected.type === "schedule" ? schedules[selected.id] : undefined}
+                environments={environments}
+                appEnvironmentId={envId}
+                lastCall={selected.type === "run-request" ? lastCallOf(shownRun, selected.id) : undefined}
+                onChange={updateNode}
+                onDelete={() => deleteNode(selected.id)}
+                onClose={activeView === "steps" ? () => set({ settingsOpen: false }) : closeSettings}
+                onOpenSuite={onOpenSuite}
+                onOpenRequest={onOpenRequest}
+                locked={flowRunning}
+              />
+            ) : null}
+            {/* Settings overlay the run panel in the same reserved column. */}
+            <FlowRunPanel
+              problems={problems}
+              run={shownRun}
+              currentEnvironment={appEnv}
+              inList={activeView === "steps"}
+              labelFor={labelFor}
+              onFocusNode={focusStep}
+              onOpenReport={shownRun?.runId ? () => openReport(shownRun.runId!) : undefined}
+              onRerunFailed={flow && !readOnly ? (loopId, rows) => rerunFailed(flow.id, loopId, rows) : undefined}
+              earlier={<EarlierRuns kind="flow" itemId={flowId} hidden={runDelete.hidden} onOpen={openReport} />}
+              inert={Boolean(selected && !readOnly)}
+            />
+          </>
+        )}
+      </div>
       {confirmRun.dialog}
     </div>
   );

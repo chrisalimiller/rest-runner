@@ -13,12 +13,12 @@ export function NumberTrend({ trend, format, now }: { trend: Trend; format: Fiel
   const text = changeText(trend, format, now);
   const end = sparklinePoints(trend.values, WIDTH, HEIGHT, PAD).at(-1);
   return (
-    <p className="tool-number-trend small" data-trend>
+    <p className="tool-number-trend small text-muted-foreground" data-trend>
       <svg className="tool-spark" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} role="img" aria-label={`Last ${trend.values.length} readings`}>
         <path d={sparklinePath(trend.values, WIDTH, HEIGHT, PAD)} />
         {end && <circle cx={end[0]} cy={end[1]} r={2} />}
       </svg>
-      <span className="tool-number-change">{text}</span>
+      <span className="tool-number-change text-foreground/80">{text}</span>
     </p>
   );
 }

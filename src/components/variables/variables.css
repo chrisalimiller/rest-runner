@@ -102,8 +102,8 @@
 }
 
 .variables-panel-foot {
-  padding: 8px 12px;
-  border-top: 1px solid var(--border-muted);
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-hairline);
 }
 
 .variables-panel .variables-head {
@@ -146,12 +146,14 @@
 .variables-value-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .variables-value {
   min-width: 0;
+  max-width: 100%;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
