@@ -265,7 +265,7 @@ describe("the rotation of a rebuilt JPEG", () => {
     ["the value 9", exif("II", 9)],
     ["a value of another type", exif("MM", 6, 4)],
     ["more than one value", exif("MM", 6, 3, 2)],
-    ["an unknown byte order", altered(6, 0x58)],
+    ["an unknown byte order", segment(0xe1, Buffer.from(exif("II", 6).subarray(4).toString("latin1").replace("II", "XX"), "latin1"))],
     ["a wrong TIFF mark", altered(9, 43)],
     ["a directory outside the segment", altered(10, 0xff)],
     ["more entries than there are", segment(0xe1, whole.subarray(0, 20))],
