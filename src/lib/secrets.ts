@@ -35,6 +35,15 @@ const needlesOf = new WeakMap<readonly string[], string[]>();
 
 const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
 
+/** Where each of the texts looked for is, from the first character to the one after the last. */
+function occurrences(text: string, needles: readonly string[]): [number, number][] {
+  const found: [number, number][] = [];
+  for (const needle of needles) {
+    for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + 1)) found.push([at, at + needle.length]);
+  }
+  return found;
+}
+
 /**
  * Replaces every occurrence of a secret value with `••••••`. Empty values are ignored.
  * Overlapping matches (one secret containing, or running into, another) become one mask.
@@ -42,24 +51,16 @@ const PLACEHOLDER = /\{\{[^{}]*\}\}/g;
  */
 export function maskSecrets(text: string, secrets: readonly string[], template = false): string {
   if (!text || secrets.length === 0) return text;
-  // UTF-16 read as single bytes has an empty character between the letters, which hides nothing from a reader.
-  if (text.includes("\0")) {
-    const joined = text.replaceAll("\0", "");
-    const masked = maskSecrets(joined, secrets, template);
-    if (masked !== joined) return masked;
-  }
   let needles = needlesOf.get(secrets);
   if (!needles) needlesOf.set(secrets, (needles = [...new Set(secrets.flatMap(variants))]));
   if (needles.length === 0) return text;
-  let ranges: [number, number][] = [];
-  for (const needle of needles) {
-    let from = 0;
-    for (;;) {
-      const at = text.indexOf(needle, from);
-      if (at === -1) break;
-      ranges.push([at, at + needle.length]);
-      from = at + 1;
-    }
+  let ranges = occurrences(text, needles);
+  // UTF-16 read as single bytes has an empty character between the letters, which hides nothing from a reader. What is
+  // found across them is masked where it stands, and the others stay.
+  if (text.includes("\0")) {
+    const places: number[] = [];
+    for (let at = 0; at < text.length; at++) if (text[at] !== "\0") places.push(at);
+    for (const [s, e] of occurrences(text.replaceAll("\0", ""), needles)) ranges.push([places[s], places[e - 1] + 1]);
   }
   if (template && ranges.length) {
     const kept = [...text.matchAll(PLACEHOLDER)].map((m) => [m.index, m.index + m[0].length]);
