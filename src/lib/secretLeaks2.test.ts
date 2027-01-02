@@ -485,7 +485,7 @@ describe("an EXIF directory without its end", () => {
     // The four bytes that say where the next directory is are cut short.
     for (const next of [0, 3]) {
       const data = bytes("Exif\0\0", order, b16(42), b32(8), entry, new Array(next).fill(0));
-      expect(rebuilt(jpeg([segment(0xe1, data)]))).toEqual(jpeg([]));
+      expect(Buffer.from(rebuildImage(jpeg([segment(0xe1, data)]))!)).toEqual(jpeg([]));
     }
   });
 });
