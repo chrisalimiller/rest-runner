@@ -1,6 +1,7 @@
 /**
  * Rebuilds an image from the parts that draw it. Text, comments, EXIF, XMP, colour profiles, unknown parts and
  * anything after the end are left out, so a saved or exported image has no place to carry a credential as text.
+ * Of a JPEG's EXIF only the rotation is written again, as a number, so that a photo still stands the right way up.
  * What is drawn in the pixels, or inside compressed image data, stays as it is.
  */
 
@@ -122,11 +123,37 @@ function jpegSegment(marker: number, data: Uint8Array): boolean {
   return isFrame(marker) && n === 6 + 3 * data[5];
 }
 
+/** The rotation an EXIF segment asks for, 1 to 8, or null when it has none or is broken. */
+function exifOrientation(data: Uint8Array): number | null {
+  if (data.length < 14 || ascii(data.subarray(0, 6)) !== "Exif\0\0") return null;
+  const tiff = data.subarray(6);
+  const order = ascii(tiff.subarray(0, 2));
+  if (order !== "II" && order !== "MM") return null;
+  const u16 = (at: number) => (order === "MM" ? be16(tiff, at) : tiff[at] | (tiff[at + 1] << 8));
+  const u32 = (at: number) => (order === "MM" ? be32(tiff, at) : le32(tiff, at));
+  if (u16(2) !== 42) return null;
+  const directory = u32(4);
+  if (directory < 8 || directory + 2 > tiff.length) return null;
+  const end = directory + 2 + 12 * u16(directory);
+  if (end > tiff.length) return null;
+  for (let at = directory + 2; at < end; at += 12) {
+    if (u16(at) !== 0x0112) continue;
+    const value = u16(at + 8);
+    // A single short number.
+    return u16(at + 2) === 3 && u32(at + 4) === 1 && value >= 1 && value <= 8 ? value : null;
+  }
+  return null;
+}
+
+/** An EXIF segment made here, with the orientation as its only tag. */
+const orientationOnly = (value: number) => [...codes("Exif\0\0MM\0*"), ...beBytes(8), 0, 1, 0x01, 0x12, 0, 3, ...beBytes(1), 0, value, 0, 0, ...beBytes(0)];
+
 function jpeg(bytes: Uint8Array): Uint8Array {
   const out: ArrayLike<number>[] = [[0xff, 0xd8]];
   const segment = (marker: number, data: ArrayLike<number>) => out.push([0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 0xff], data);
   let frame = false;
   let scan = false;
+  let turned = false;
   for (let at = 2; ; ) {
     check(bytes[at] === 0xff);
     while (bytes[at] === 0xff) at++;
@@ -137,9 +164,14 @@ function jpeg(bytes: Uint8Array): Uint8Array {
     const data = take(bytes, at + 2, length - 2);
     at += length;
     if (marker >= 0xe0 && marker <= 0xef) {
-      // Of the application segments only what colours depend on, cut to their fixed fields: no thumbnail.
+      // Of the application segments only what colours and rotation depend on, cut to their fixed fields: no thumbnail.
       if (marker === 0xe0 && data.length >= 14 && ascii(data.subarray(0, 5)) === "JFIF\0") segment(marker, [...data.subarray(0, 12), 0, 0]);
       if (marker === 0xee && data.length >= 12 && ascii(data.subarray(0, 5)) === "Adobe") segment(marker, data.subarray(0, 12));
+      const orientation = marker === 0xe1 && !turned ? exifOrientation(data) : null;
+      if (orientation !== null) {
+        segment(marker, orientationOnly(orientation));
+        turned = true;
+      }
       continue;
     }
     if (marker === 0xfe) continue;
