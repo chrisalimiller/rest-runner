@@ -1,4 +1,8 @@
+import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
 import { memo } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { formatMs as formatRunMs, statusTone } from "../../../lib/earlierSends";
 import { formatMs } from "../../../lib/flows/flows";
 import type { FlowItems } from "../../../lib/flows/items";
@@ -18,8 +22,6 @@ import { displayKeepPath } from "../../../lib/flows/values";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  CheckIcon,
-  CrossIcon,
   SlidersIcon,
   TrashIcon,
 } from "../../shell/Icons";
@@ -230,10 +232,12 @@ export const StepRow = memo(function StepRow({
                 if (part.kind === "chip") {
                   const isPrimary = idx === 1 && selected;
                   return (
-                    <button
+                    <Button
                       key={idx}
                       type="button"
-                      className={`step-chip ${isPrimary ? "selected-primary" : ""}`}
+                      variant="outline"
+                      size="xs"
+                      className={`step-chip h-auto whitespace-normal font-medium text-foreground ${isPrimary ? "selected-primary" : ""}`}
                       disabled={locked}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -242,7 +246,7 @@ export const StepRow = memo(function StepRow({
                     >
                       {part.method && <span className={`step-chip-method ${methodClass(part.method)}`}>{part.method}</span>}
                       <span className="step-chip-text">{mask(part.text)}</span>
-                    </button>
+                    </Button>
                   );
                 }
                 // kind === "value"
@@ -258,10 +262,12 @@ export const StepRow = memo(function StepRow({
                   field = "reason";
                 }
                 return (
-                  <button
+                  <Button
                     key={idx}
                     type="button"
-                    className="step-val"
+                    variant="ghost"
+                    size="xs"
+                    className="step-val h-auto whitespace-normal font-mono font-normal"
                     disabled={locked}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -269,25 +275,27 @@ export const StepRow = memo(function StepRow({
                     }}
                   >
                     {mask(part.text) || "empty"}
-                  </button>
+                  </Button>
                 );
               })}
               {name && <span className="step-name">{name}</span>}
             </div>
 
             {running ? (
-              <span className="step-running-badge" role="status">
+              <Badge variant="info" className="step-running-badge gap-1.5 px-2 py-0 text-[10px]" role="status">
                 <span className="pulse-dot" aria-hidden />
                 Running
-              </span>
+              </Badge>
             ) : lastStep ? (
               <span className="step-meta">
                 {typeof statusCode === "number" ? (
-                  <span className={`step-status-code tone-${statusTone(statusCode)}`}>{statusCode}</span>
+                  <Badge variant={statusTone(statusCode) === "ok" ? "success" : statusTone(statusCode) === "bad" ? "destructive" : "warning"} className={cn("step-status-code font-mono text-[10px]", `tone-${statusTone(statusCode)}`)}>
+                    {statusCode}
+                  </Badge>
                 ) : (
-                  <span className={`step-status-code ${lastStep.status === "failed" ? "tone-bad" : lastStep.status === "passed" ? "tone-ok" : ""}`}>
+                  <Badge variant={lastStep.status === "failed" ? "destructive" : lastStep.status === "passed" ? "success" : "secondary"} className="step-status-code text-[10px]">
                     {lastStep.status === "failed" ? "Failed" : lastStep.status === "passed" ? "Passed" : "Done"}
-                  </span>
+                  </Badge>
                 )}
                 <span className="step-duration">{formatRunMs(lastStep.durationMs)}</span>
               </span>
@@ -296,26 +304,30 @@ export const StepRow = memo(function StepRow({
             <div className="step-actions" onClick={(e) => e.stopPropagation()}>
               {!isJoin && (
                 <>
-                  <button
+                  <Button
                     type="button"
-                    className="step-action-btn"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="step-action-btn size-6"
                     aria-label={`Move step ${stepNumber} up`}
                     title="Move up (Alt+Up)"
                     disabled={locked || !canMoveUp}
                     onClick={() => onMove(node.id, "up")}
                   >
-                    <ArrowUpIcon size={12} />
-                  </button>
-                  <button
+                    <ArrowUp className="size-3" />
+                  </Button>
+                  <Button
                     type="button"
-                    className="step-action-btn"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="step-action-btn size-6"
                     aria-label={`Move step ${stepNumber} down`}
                     title="Move down (Alt+Down)"
                     disabled={locked || !canMoveDown}
                     onClick={() => onMove(node.id, "down")}
                   >
-                    <ArrowDownIcon size={12} />
-                  </button>
+                    <ArrowDown className="size-3" />
+                  </Button>
                 </>
               )}
               <OverflowMenu label={`Step ${stepNumber} actions`} items={menuItems} />
@@ -333,9 +345,11 @@ export const StepRow = memo(function StepRow({
                 return (
                   <div key={keep.id} className="step-keep-bar">
                     <span>Keep</span>
-                    <button
+                    <Button
                       type="button"
-                      className="step-val"
+                      variant="ghost"
+                      size="xs"
+                      className="step-val h-auto whitespace-normal font-mono font-normal"
                       disabled={locked}
                       aria-label={`Edit kept path ${pathText}`}
                       onClick={(e) => {
@@ -344,11 +358,13 @@ export const StepRow = memo(function StepRow({
                       }}
                     >
                       {pathText}
-                    </button>
+                    </Button>
                     <span>as</span>
-                    <button
+                    <Button
                       type="button"
-                      className="step-val"
+                      variant="ghost"
+                      size="xs"
+                      className="step-val h-auto whitespace-normal font-mono font-normal"
                       disabled={locked}
                       aria-label={`Edit kept variable ${keep.name || "name"}`}
                       onClick={(e) => {
@@ -357,7 +373,7 @@ export const StepRow = memo(function StepRow({
                       }}
                     >
                       {varText}
-                    </button>
+                    </Button>
                     {kept && kept.found && (
                       <span className="step-keep-was">
                         was <code>{JSON.stringify(mask(kept.value ?? ""))}</code> in the last run
@@ -376,12 +392,14 @@ export const StepRow = memo(function StepRow({
                 return (
                   <div key={check.id} className={`step-check-line ${check.enabled ? "" : "disabled"}`}>
                     <span className={`step-check-icon ${passed === true ? "passed" : passed === false ? "failed" : ""}`}>
-                      {passed === false ? <CrossIcon size={12} label="Failed" /> : <CheckIcon size={12} label={passed === true ? "Passed" : "Check"} />}
+                      {passed === false ? <X className="size-3" aria-label="Failed" /> : <Check className="size-3" aria-label={passed === true ? "Passed" : "Check"} />}
                     </span>
                     <span>Check</span>
-                    <button
+                    <Button
                       type="button"
-                      className="step-chip"
+                      variant="outline"
+                      size="xs"
+                      className="step-chip h-auto whitespace-normal font-medium text-foreground"
                       disabled={locked}
                       aria-label={`Edit check ${subject}`}
                       onClick={(e) => {
@@ -390,12 +408,14 @@ export const StepRow = memo(function StepRow({
                       }}
                     >
                       <span className="mono">{subject}</span>
-                    </button>
+                    </Button>
                     <span className="step-words">{OP_LABELS[check.op]}</span>
                     {opNeedsValue(check.op) && (
-                      <button
+                      <Button
                         type="button"
-                        className="step-val"
+                        variant="ghost"
+                        size="xs"
+                        className="step-val h-auto whitespace-normal font-mono font-normal"
                         disabled={locked}
                         aria-label={`Edit expected value for ${subject}`}
                         onClick={(e) => {
@@ -404,7 +424,7 @@ export const StepRow = memo(function StepRow({
                         }}
                       >
                         {mask(check.expected) || "empty"}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 );
@@ -415,9 +435,11 @@ export const StepRow = memo(function StepRow({
                   <span>{node.retry.delayMs ? "If it fails, wait" : "If it fails, try again, up to"}</span>
                   {node.retry.delayMs > 0 && (
                     <>
-                      <button
+                      <Button
                         type="button"
-                        className="step-chip"
+                        variant="outline"
+                        size="xs"
+                        className="step-chip h-auto whitespace-normal font-medium text-foreground"
                         disabled={locked}
                         aria-label="Edit retry delay"
                         onClick={(e) => {
@@ -426,13 +448,15 @@ export const StepRow = memo(function StepRow({
                         }}
                       >
                         {formatMs(node.retry.delayMs)}
-                      </button>
+                      </Button>
                       <span>and try again, up to</span>
                     </>
                   )}
-                  <button
+                  <Button
                     type="button"
-                    className="step-chip"
+                    variant="outline"
+                    size="xs"
+                    className="step-chip h-auto whitespace-normal font-medium text-foreground"
                     disabled={locked}
                     aria-label="Edit retry count"
                     onClick={(e) => {
@@ -441,7 +465,7 @@ export const StepRow = memo(function StepRow({
                     }}
                   >
                     {node.retry.times === 1 ? "1 time" : `${node.retry.times} times`}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -452,16 +476,16 @@ export const StepRow = memo(function StepRow({
             <div className="step-sub-adds" onClick={(e) => e.stopPropagation()}>
               {node.type === "run-request" && (
                 <>
-                  <button type="button" className="step-sub-add" onClick={() => openChip("keep")}>+ Keep</button>
-                  <button type="button" className="step-sub-add" onClick={() => openChip("take")}>+ Value</button>
-                  <button type="button" className="step-sub-add" onClick={() => openChip("assertion")}>+ Check</button>
+                  <Button type="button" variant="ghost" size="xs" className="step-sub-add h-auto font-normal" onClick={() => openChip("keep")}>+ Keep</Button>
+                  <Button type="button" variant="ghost" size="xs" className="step-sub-add h-auto font-normal" onClick={() => openChip("take")}>+ Value</Button>
+                  <Button type="button" variant="ghost" size="xs" className="step-sub-add h-auto font-normal" onClick={() => openChip("assertion")}>+ Check</Button>
                 </>
               )}
               {isRunNode && node.retry.times === 0 && (
-                <button type="button" className="step-sub-add" onClick={() => openChip("retry")}>+ Retry</button>
+                <Button type="button" variant="ghost" size="xs" className="step-sub-add h-auto font-normal" onClick={() => openChip("retry")}>+ Retry</Button>
               )}
               {supportsFailedSide && !hasFailedSide && (
-                <button type="button" className="step-sub-add" onClick={() => onAddFailedSide(node.id)}>+ If failed</button>
+                <Button type="button" variant="ghost" size="xs" className="step-sub-add h-auto font-normal" onClick={() => onAddFailedSide(node.id)}>+ If failed</Button>
               )}
             </div>
           )}

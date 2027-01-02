@@ -1,4 +1,17 @@
+import { Check, Download, ExternalLink, FileText, GitCompare, MoreHorizontal, Pin, Square, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { writeClipboard } from "../../lib/copyFormats";
 import { formatMs } from "../../lib/earlierSends";
 import { guardFor, type Environment } from "../../lib/environments";
@@ -15,7 +28,6 @@ import type { SavedRun } from "../../lib/runs/runStore";
 import { saveTextFile } from "../../lib/saveFile";
 import { currentMasker, storedSecrets } from "../../lib/secrets";
 import { requestFinder } from "../../lib/testing/caseRequest";
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, CrossIcon, PinIcon, StopIcon, TrashIcon } from "../shell/Icons";
 
 interface Props {
   selectedLive: LiveRun | null;
@@ -114,7 +126,6 @@ export function RunDetailPanel({
   const mask = currentMasker();
   const [exportOpen, setExportOpen] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
-  const exportWrapRef = useRef<HTMLDivElement>(null);
   const exportBtnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const firstActionRef = useRef<HTMLButtonElement>(null);
@@ -168,16 +179,6 @@ export function RunDetailPanel({
     }
   }, [detail, selectedLive, selectedStored?.id, pendingRun]);
 
-  useEffect(() => {
-    if (!exportOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!exportWrapRef.current?.contains(e.target as Node)) setExportOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [exportOpen]);
-
-  // The plan reads them: a script or a hand edit can give a name its value while this is open.
   const scriptVars = useSyncExternalStore(scriptValues.subscribe, scriptValues.get);
   const rerunPlan = useMemo(
     () => (detail ? planRerun(detail, library, environments, activeEnvId) : null),
@@ -236,27 +237,6 @@ export function RunDetailPanel({
     }
   };
 
-  const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    if (!items.length) return;
-    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      items[(idx + 1) % items.length]?.focus();
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      items[(idx - 1 + items.length) % items.length]?.focus();
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      items[0]?.focus();
-    } else if (e.key === "End") {
-      e.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (e.key === "Tab") {
-      setExportOpen(false);
-    }
-  };
-
   const onPanelBlur = (e: React.FocusEvent<HTMLElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget !== null) {
       hadFocusInPanel.current = false;
@@ -280,9 +260,9 @@ export function RunDetailPanel({
         <div className="runs-panel-head">
           <div className="runs-panel-top">
             <h2 className="runs-panel-title">{mask(selectedLive.name)}</h2>
-            <button ref={backBtnRef} type="button" className="icon-btn" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
-              <ArrowLeftIcon size={14} />
-            </button>
+            <Button ref={backBtnRef} type="button" variant="ghost" size="icon-sm" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
+              <X className="size-3.5" />
+            </Button>
           </div>
           <p className="runs-panel-sub">Running now · {prog.sub}</p>
           {prog.pct !== null && (
@@ -292,14 +272,16 @@ export function RunDetailPanel({
           )}
         </div>
         <div className="runs-actions">
-          <button
+          <Button
             ref={firstActionRef}
             type="button"
-            className="secondary danger runs-action-btn"
+            variant="outline"
+            size="sm"
+            className="runs-action-btn border-destructive/40 text-destructive hover:bg-destructive/15 hover:text-destructive"
             onClick={() => onStopLive(selectedLive.id)}
           >
-            <StopIcon size={12} /> Stop run
-          </button>
+            <Square className="size-3" /> Stop run
+          </Button>
         </div>
       </aside>
     );
@@ -320,9 +302,9 @@ export function RunDetailPanel({
         <div className="runs-panel-head">
           <div className="runs-panel-top">
             <h2 className="runs-panel-title">Finishing run…</h2>
-            <button ref={backBtnRef} type="button" className="icon-btn" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
-              <ArrowLeftIcon size={14} />
-            </button>
+            <Button ref={backBtnRef} type="button" variant="ghost" size="icon-sm" onClick={leavePanel} aria-label="Back to runs list" title="Back to runs list (Esc)">
+              <X className="size-3.5" />
+            </Button>
           </div>
         </div>
         <p className="muted small" role="status">
@@ -365,24 +347,25 @@ export function RunDetailPanel({
         <div className="runs-panel-top">
           <h2 className="runs-panel-title">{mask(runResultSentence(summary))}</h2>
           <div className="runs-panel-head-btns">
-            <button
+            <Button
               ref={backBtnRef}
               type="button"
-              className="icon-btn"
+              variant="ghost"
+              size="icon-sm"
               onClick={onBackToList}
               aria-label="Back to runs list"
               title="Back to runs list (Esc)"
             >
-              <ArrowLeftIcon size={14} />
-            </button>
+              <X className="size-3.5" />
+            </Button>
           </div>
         </div>
         <p className="runs-panel-sub">
           <span>{mask(panelSubtitle(selectedStored))}</span>
           {isPinned && (
-            <span className="runs-panel-pin-pill">
-              <PinIcon size={11} filled /> Pinned
-            </span>
+            <Badge variant="outline" className="runs-panel-pin-pill ml-1 gap-1 rounded-sm px-1.5 py-0 text-[10px]">
+              <Pin className="size-2.5 fill-current" /> Pinned
+            </Badge>
           )}
         </p>
         <div className="runs-panel-bar" aria-hidden="true">
@@ -395,11 +378,11 @@ export function RunDetailPanel({
 
       {/* 1. First failure / Cause card (always first when failed or broken) */}
       {failure && (
-        <section className="runs-cause-card" aria-label="First failure">
+        <Card className="runs-cause-card gap-2 p-3 shadow-none" aria-label="First failure">
           <div className="runs-cause-head">
             <div className="runs-cause-headline">
               <span className="runs-cause-icon" aria-hidden="true">
-                <CrossIcon size={12} />
+                <X className="size-3" />
               </span>
               <span>{failure.headline}</span>
             </div>
@@ -436,16 +419,16 @@ export function RunDetailPanel({
               <pre className="runs-cause-mono">{failure.answer}</pre>
             </div>
           )}
-        </section>
+        </Card>
       )}
 
       {/* Passed summary preview (when no failure) */}
       {!failure && detail && (
-        <section className="runs-cause-card passed" aria-label="Run result">
+        <Card className="runs-cause-card passed gap-2 p-3 shadow-none" aria-label="Run result">
           <div className="runs-cause-head">
             <div className="runs-cause-headline">
               <span className="runs-cause-icon" aria-hidden="true">
-                {verdict === "stopped" ? <StopIcon size={12} /> : <CheckIcon size={13} />}
+                {verdict === "stopped" ? <Square className="size-3" /> : <Check className="size-3.5" />}
               </span>
               <span>{passedPreview?.headline ?? (verdict === "stopped" ? "Stopped before finishing" : "Passed with no failures")}</span>
             </div>
@@ -463,7 +446,7 @@ export function RunDetailPanel({
               <pre className="runs-cause-mono">{passedPreview.answer}</pre>
             </div>
           )}
-        </section>
+        </Card>
       )}
 
       {/* 2. Since it last passed */}
@@ -491,12 +474,14 @@ export function RunDetailPanel({
 
       {/* 3. Actions */}
       {detail && rerunPlan && (
-        <section aria-label="Run actions" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <div className="runs-actions">
-            <button
+        <section className="runs-actions-section" aria-label="Run actions">
+          <div className="runs-actions-primary">
+            <Button
               ref={firstActionRef}
               type="button"
-              className={`runs-rerun-btn ${guard ? "guarded" : ""}`}
+              variant={guard ? "guarded" : "primary"}
+              size="default"
+              className={cn("runs-rerun-btn", guard && "guarded")}
               style={guard ? ({ "--guard": guard.cssColor } as React.CSSProperties) : undefined}
               aria-disabled={!rerunPlan.canRun}
               aria-describedby={!rerunPlan.canRun ? "runs-rerun-reason" : undefined}
@@ -505,106 +490,130 @@ export function RunDetailPanel({
               }}
             >
               {rerunButtonLabel}
-            </button>
+            </Button>
 
-            {rerunPlan.canRun && rerunPlan.secondary && (
-              <button
-                type="button"
-                className="secondary runs-action-btn"
-                onClick={() => onRerun(rerunPlan, rerunPlan.secondary)}
-              >
-                {rerunPlan.secondary.label}
-              </button>
+            {((rerunPlan.canRun && rerunPlan.secondary) || (onOpenItem && summary.subject.kind === "send")) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    className="runs-more-btn"
+                    aria-label="More run actions"
+                    title="More actions"
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" aria-label="More run actions" className="min-w-[200px]">
+                  {rerunPlan.canRun && rerunPlan.secondary && (
+                    <DropdownMenuItem onSelect={() => onRerun(rerunPlan, rerunPlan.secondary)}>
+                      {rerunPlan.secondary.label}
+                    </DropdownMenuItem>
+                  )}
+                  {onOpenItem && summary.subject.kind === "send" && (
+                    <DropdownMenuItem onSelect={() => onOpenItem({ kind: "send", id: selectedStored.id })}>
+                      Open as sent
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
+          </div>
 
+          <div className="runs-actions-strip" role="group" aria-label="Secondary run actions">
             {openInfo && onOpenItem && (
-              <button
+              <Button
                 type="button"
-                className="secondary runs-action-btn"
+                variant="ghost"
+                size="xs"
+                className="runs-strip-btn"
                 onClick={() => onOpenItem(openInfo.target)}
               >
+                <ExternalLink className="size-3" />
                 {openInfo.label}
-              </button>
+              </Button>
             )}
 
-            {onOpenItem && summary.subject.kind === "send" && (
-              <button type="button" className="secondary runs-action-btn" title="Open the request as it was sent, with its answer" onClick={() => onOpenItem({ kind: "send", id: selectedStored.id })}>
-                Open as sent
-              </button>
-            )}
-
-            <button
+            <Button
               type="button"
-              className="secondary runs-action-btn"
+              variant="ghost"
+              size="xs"
+              className="runs-strip-btn"
               onClick={() => onOpenReport(detail)}
             >
+              <FileText className="size-3" />
               Open report
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
-              className="secondary runs-action-btn"
+              variant="ghost"
+              size="xs"
+              className="runs-strip-btn"
               onClick={() => onOpenCompare(detail)}
             >
+              <GitCompare className="size-3" />
               Compare
-            </button>
+            </Button>
 
-            <div ref={exportWrapRef} className="runs-export-wrap">
-              <button
-                ref={exportBtnRef}
-                type="button"
-                className="secondary runs-action-btn"
-                aria-haspopup="menu"
-                aria-expanded={exportOpen}
-                onClick={() => {
-                  const next = !exportOpen;
-                  setExportOpen(next);
-                  if (next) {
-                    requestAnimationFrame(() => {
-                      exportWrapRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-                    });
-                  }
-                }}
-              >
-                Export <ChevronDownIcon size={11} />
-              </button>
-              {exportOpen && (
-                <div className="runs-export-menu" role="menu" aria-label="Export options" onKeyDown={onMenuKeyDown}>
-                  {exportOptions.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="menuitem"
-                      className="runs-export-item"
-                      aria-disabled={opt.disabled || undefined}
-                      onClick={() => void runExport(opt)}
-                    >
-                      <span>{opt.label}</span>
-                      {opt.reason && <span className="runs-export-reason">{opt.reason}</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {exportOptions.length > 0 && (
+              <DropdownMenu open={exportOpen} onOpenChange={setExportOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    ref={exportBtnRef}
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="runs-strip-btn"
+                    aria-label="Export"
+                  >
+                    <Download className="size-3" />
+                    Export
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" aria-label="Export formats" className="min-w-[200px]">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">Export formats</DropdownMenuLabel>
+                    {exportOptions.map((opt) => (
+                      <DropdownMenuItem
+                        key={opt.id}
+                        disabled={opt.disabled}
+                        className="flex flex-col items-start gap-0.5"
+                        onSelect={() => void runExport(opt)}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.reason && <span className="text-[11px] text-muted-foreground">{opt.reason}</span>}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
-            <button
+            <Button
               type="button"
-              className="secondary runs-action-btn"
+              variant="ghost"
+              size="xs"
+              className={cn("runs-strip-btn", isPinned && "active")}
               aria-pressed={isPinned}
               onClick={() => onTogglePin(selectedStored)}
             >
-              <PinIcon size={13} filled={isPinned} />
+              <Pin className={cn("size-3", isPinned && "fill-current")} />
               {isPinned ? "Unpin" : "Pin"}
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
-              className="secondary danger runs-action-btn"
+              variant="ghost"
+              size="xs"
+              className="runs-strip-btn danger"
               onClick={() => onDelete(selectedStored)}
             >
-              <TrashIcon size={13} />
+              <Trash2 className="size-3" />
               Delete
-            </button>
+            </Button>
           </div>
 
           {!rerunPlan.canRun && rerunPlan.disabledReason && (

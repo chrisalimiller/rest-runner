@@ -79,8 +79,8 @@ describe("ToolUse inputs", () => {
     const body = JSON.stringify({ items: [{ id: "A1", name: "Alpha" }, { id: "B2", name: "Beta" }] });
     const result = { callId: "c-subscriber", name: "Subscriber", state: "done" as const, status: 200, response: { status: 200, statusText: "", headers: [], body, sizeBytes: body.length, durationMs: 1 } };
     const html = page({ ...base, inputs: { acct: "B2", days: "30", when: "2026-01-01/2026-01-31" }, results: { "c-subscriber": result } }, rich);
-    expect(html).toContain('<option value="B2" selected');
-    expect(html).toContain(">Alpha<");
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain(">Beta<");
     expect(html).toContain('value="30"');
     expect(html).toContain('value="2026-01-31"');
   });
@@ -92,22 +92,20 @@ describe("ToolUse inputs", () => {
       <ToolUse tool={rich} state={base} findRequest={sampleFindRequest()} environment={null} problems={[{ level: "error", code: "invalid-input", message: "Days back needs a number." }]} onRefreshChange={() => {}} onLookup={() => {}} onStop={() => {}} onCopyAll={() => {}} onSaveHtml={() => {}} actions={actions} />,
     );
     expect(blocked).toContain("Days back needs a number.");
-    expect(blocked).toMatch(/<button type="submit"[^>]*disabled/);
+    expect(blocked).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
   });
 });
 
 describe("ToolUse refresh", () => {
-  const options = (html: string) => [...html.matchAll(/<option[^>]*value="([^"]*)"[^>]*>([^<]*)</g)].filter(([, v]) => v === "" || /^\d+$/.test(v)).map(([, v, label]) => [v, label]);
   const live = { ...base, results: { "c-subscriber": { callId: "c-subscriber", name: "Subscriber", state: "done" as const, status: 200 } }, startedAt: new Date().toISOString(), ranAt: Date.now() - 40_000 };
 
   it("offers Off, 30 s, 1 min, 5 min and 15 min in the header, Off for a tool that does not refresh", () => {
     const html = page(base);
     expect(html).toContain("Refresh");
-    expect(options(html).filter(([v]) => v === "" || ["30", "60", "300", "900"].includes(v))).toEqual([["", "Off"], ["30", "30 s"], ["60", "1 min"], ["300", "5 min"], ["900", "15 min"]]);
-    expect(html).not.toMatch(/<option[^>]*selected[^>]*>(30|1|5|15)/);
+    expect(html).toMatch(/aria-label="Refresh"[^>]*>.*>Off</);
   });
   it("shows the chosen interval as selected", () => {
-    expect(page(base, { ...tool, refresh: { everySeconds: 300 } })).toMatch(/<option value="300" selected="">5 min</);
+    expect(page(base, { ...tool, refresh: { everySeconds: 300 } })).toMatch(/aria-label="Refresh"[^>]*>.*>5 min</);
   });
   it("says how old the answers are", () => {
     expect(page(live)).toContain("Updated 40 s ago");

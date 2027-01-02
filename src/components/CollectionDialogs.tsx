@@ -1,8 +1,13 @@
 import type { DestinationChoice } from "../lib/requestSaves";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { destinations, type Collection, type Destination } from "../lib/collections";
-import { Modal } from "./shell/Modal";
-import { CloseIcon } from "./shell/Icons";
 
 export const NEW_COLLECTION = "__new__";
 
@@ -17,15 +22,14 @@ export function parseKey(key: string): Destination {
 
 function SmallModal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <Modal label={title} onClose={onClose} className="small-modal">
-      <div className="modal-head">
-        <h3>{title}</h3>
-        <button className="icon-btn" onClick={onClose} aria-label="Close">
-          <CloseIcon />
-        </button>
-      </div>
-      {children}
-    </Modal>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="small-modal sm:max-w-md" aria-label={title}>
+        <DialogHeader className="modal-head">
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -52,36 +56,48 @@ export function DestinationPicker({
   if (compact) {
     return (
       <>
-        <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Save to" disabled={disabled}>
-          {destinations(collections).map((d) => (
-            <option key={destKey(d.dest)} value={destKey(d.dest)} disabled={!allow(d.dest)}>
-              {d.label.replace(/ \/ /g, " › ")}
-            </option>
-          ))}
-          <option value={NEW_COLLECTION}>+ New collection…</option>
-        </select>
-        {value === NEW_COLLECTION && <input value={newName} onChange={(e) => onNewNameChange(e.target.value)} placeholder="Collection name" aria-label="Collection name" disabled={disabled} />}
+        <Select value={value} onValueChange={onChange} disabled={disabled}>
+          <SelectTrigger aria-label="Save to" className="h-7 w-auto min-w-[160px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {destinations(collections).map((d) => (
+              <SelectItem key={destKey(d.dest)} value={destKey(d.dest)} disabled={!allow(d.dest)}>
+                {d.label.replace(/ \/ /g, " › ")}
+              </SelectItem>
+            ))}
+            <SelectItem value={NEW_COLLECTION}>+ New collection…</SelectItem>
+          </SelectContent>
+        </Select>
+        {value === NEW_COLLECTION && (
+          <Input value={newName} onChange={(e) => onNewNameChange(e.target.value)} placeholder="Collection name" aria-label="Collection name" disabled={disabled} className="h-7 w-40 text-xs" />
+        )}
       </>
     );
   }
   return (
     <>
-      <label className="field">
-        <span>Save to</span>
-        <select value={value} onChange={(e) => onChange(e.target.value)} size={Math.min(10, Math.max(4, destinations(collections).length + 1))}>
-          {destinations(collections).map((d) => (
-            <option key={destKey(d.dest)} value={destKey(d.dest)} disabled={!allow(d.dest)}>
-              {d.depth === 0 ? d.label : d.label.replace(/ \/ /g, " › ")}
-            </option>
-          ))}
-          <option value={NEW_COLLECTION}>+ New collection…</option>
-        </select>
-      </label>
+      <div className="field flex flex-col gap-1.5">
+        <Label htmlFor="dest-picker-select" className="text-xs text-muted-foreground">Save to</Label>
+        <Select value={value} onValueChange={onChange} disabled={disabled}>
+          <SelectTrigger id="dest-picker-select" aria-label="Save to" className="w-full text-[13px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {destinations(collections).map((d) => (
+              <SelectItem key={destKey(d.dest)} value={destKey(d.dest)} disabled={!allow(d.dest)}>
+                {d.depth === 0 ? d.label : d.label.replace(/ \/ /g, " › ")}
+              </SelectItem>
+            ))}
+            <SelectItem value={NEW_COLLECTION}>+ New collection…</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       {value === NEW_COLLECTION && (
-        <label className="field">
-          <span>Collection name</span>
-          <input value={newName} onChange={(e) => onNewNameChange(e.target.value)} autoFocus placeholder="e.g. Users API" />
-        </label>
+        <div className="field flex flex-col gap-1.5">
+          <Label className="text-xs text-muted-foreground">Collection name</Label>
+          <Input value={newName} onChange={(e) => onNewNameChange(e.target.value)} autoFocus placeholder="e.g. Users API" />
+        </div>
       )}
     </>
   );
@@ -115,25 +131,25 @@ export function SaveRequestDialog({ collections, initialName, initialDest, onSav
   return (
     <SmallModal title="Save request" onClose={onClose}>
       <form
-        className="dialog-body"
+        className="dialog-body flex flex-col gap-3"
         onChange={onEdit}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <label className="field">
-          <span>Request name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.target.select()} />
-        </label>
+        <div className="field flex flex-col gap-1.5">
+          <Label className="text-xs text-muted-foreground">Request name</Label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.target.select()} />
+        </div>
         <DestinationPicker collections={collections} value={target} onChange={setTarget} newName={newName} onNewNameChange={setNewName} />
-        <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>
+        <div className="dialog-actions flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="secondary" disabled={!valid}>
+          </Button>
+          <Button type="submit" size="sm" disabled={!valid}>
             Save
-          </button>
+          </Button>
         </div>
       </form>
     </SmallModal>
@@ -158,7 +174,7 @@ export function MoveDialog({ collections, itemName, allow, onMove, onClose }: Mo
   return (
     <SmallModal title={`Move "${itemName}"`} onClose={onClose}>
       <form
-        className="dialog-body"
+        className="dialog-body flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           if (!valid) return;
@@ -168,18 +184,18 @@ export function MoveDialog({ collections, itemName, allow, onMove, onClose }: Mo
       >
         <DestinationPicker collections={collections} value={target} onChange={setTarget} newName={newName} onNewNameChange={setNewName} allow={allow} />
         {target !== NEW_COLLECTION && (
-          <label className="field">
-            <span>New folder inside it (optional)</span>
-            <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="Leave empty to move it straight there" />
-          </label>
+          <div className="field flex flex-col gap-1.5">
+            <Label className="text-xs text-muted-foreground">New folder inside it (optional)</Label>
+            <Input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="Leave empty to move it straight there" />
+          </div>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>
+        <div className="dialog-actions flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="secondary" disabled={!valid}>
+          </Button>
+          <Button type="submit" size="sm" disabled={!valid}>
             Move
-          </button>
+          </Button>
         </div>
       </form>
     </SmallModal>
@@ -204,45 +220,51 @@ export function ExampleDialog({ requestName, initialName, choice, responseLabel,
   return (
     <SmallModal title={`New example of "${requestName}"`} onClose={onClose}>
       <form
-        className="dialog-body"
+        className="dialog-body flex flex-col gap-3"
         onChange={onEdit}
         onSubmit={(e) => {
           e.preventDefault();
           if (name.trim()) onSave(name.trim(), keepResponse && choice !== "none");
         }}
       >
-        <p className="muted small">
+        <p className="muted small text-xs text-muted-foreground">
           An example keeps a copy of the URL, params, headers, body and auth under the same request, so you can keep sample payloads
           side by side.
         </p>
-        <label className="field">
-          <span>Example name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.target.select()} placeholder="e.g. Missing email" />
-        </label>
+        <div className="field flex flex-col gap-1.5">
+          <Label className="text-xs text-muted-foreground">Example name</Label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus onFocus={(e) => e.target.select()} placeholder="e.g. Missing email" />
+        </div>
         {choice === "differs" ? (
-          <fieldset className="field radio-group">
-            <legend>The request changed since it was sent. Which should the example keep?</legend>
-            <label className="check">
-              <input type="radio" name="example-content" checked={keepResponse} onChange={() => setKeepResponse(true)} />
-              The request as sent, with its response ({responseLabel})
-            </label>
-            <label className="check">
-              <input type="radio" name="example-content" checked={!keepResponse} onChange={() => setKeepResponse(false)} />
-              Your current edits, without a response
-            </label>
+          <fieldset className="field radio-group flex flex-col gap-2">
+            <legend className="mb-1 text-xs font-medium text-foreground">The request changed since it was sent. Which should the example keep?</legend>
+            <RadioGroup value={keepResponse ? "response" : "edits"} onValueChange={(v) => setKeepResponse(v === "response")} className="gap-2">
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="response" id="example-keep-response" />
+                <Label htmlFor="example-keep-response" className="cursor-pointer text-xs font-normal text-foreground">
+                  The request as sent, with its response ({responseLabel})
+                </Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="edits" id="example-keep-edits" />
+                <Label htmlFor="example-keep-edits" className="cursor-pointer text-xs font-normal text-foreground">
+                  Your current edits, without a response
+                </Label>
+              </div>
+            </RadioGroup>
           </fieldset>
         ) : (
-          <p className="muted small">
+          <p className="muted small text-xs text-muted-foreground">
             {choice === "same" ? `The last response (${responseLabel}) is kept as its sample.` : "No response to keep yet. Send the request first to save its response too."}
           </p>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>
+        <div className="dialog-actions flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="secondary" disabled={!name.trim()}>
+          </Button>
+          <Button type="submit" size="sm" disabled={!name.trim()}>
             Save example
-          </button>
+          </Button>
         </div>
       </form>
     </SmallModal>
@@ -267,53 +289,61 @@ export function ExportWorkspaceDialog({ rows, secretCount, certificateFileCount 
   return (
     <SmallModal title="Export workspace" onClose={onClose}>
       <form
-        className="dialog-body"
+        className="dialog-body flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           onExport(include, includeCertFiles);
         }}
       >
         {rows && (
-          <div className="export-rows">
-            <h4>Rows</h4>
-            <p>{rows}</p>
+          <div className="export-rows rounded-md border border-border bg-card p-3">
+            <h4 className="mb-1 text-xs font-semibold text-foreground">Rows</h4>
+            <p className="text-xs text-muted-foreground">{rows}</p>
           </div>
         )}
         {secretCount > 0 && (
-          <fieldset className="field radio-group">
-            <legend>Include secret values?</legend>
-            <p className="muted small">
+          <fieldset className="field radio-group flex flex-col gap-2">
+            <legend className="mb-1 text-xs font-medium text-foreground">Include secret values?</legend>
+            <p className="muted small text-xs text-muted-foreground">
               {secretCount} environment variable{secretCount === 1 ? " is" : "s are"} marked secret.
             </p>
-            <label className="check">
-              <input type="radio" name="include-secrets" checked={!include} onChange={() => setInclude(false)} autoFocus />
-              Leave them out (recommended). Whoever imports the file sees which values to fill in.
-            </label>
-            <label className="check">
-              <input type="radio" name="include-secrets" checked={include} onChange={() => setInclude(true)} />
-              Include them. Anyone with the file can read them.
-            </label>
+            <RadioGroup value={include ? "include" : "exclude"} onValueChange={(v) => setInclude(v === "include")} className="gap-2">
+              <div className="flex items-start gap-2">
+                <RadioGroupItem value="exclude" id="export-secrets-no" className="mt-0.5" />
+                <Label htmlFor="export-secrets-no" className="cursor-pointer text-xs font-normal leading-relaxed text-foreground">
+                  Leave them out (recommended). Whoever imports the file sees which values to fill in.
+                </Label>
+              </div>
+              <div className="flex items-start gap-2">
+                <RadioGroupItem value="include" id="export-secrets-yes" className="mt-0.5" />
+                <Label htmlFor="export-secrets-yes" className="cursor-pointer text-xs font-normal leading-relaxed text-foreground">
+                  Include them. Anyone with the file can read them.
+                </Label>
+              </div>
+            </RadioGroup>
           </fieldset>
         )}
         {certificateFileCount > 0 && (
-          <fieldset className="field radio-group">
-            <legend>Certificates</legend>
-            <p className="muted small">
+          <fieldset className="field radio-group flex flex-col gap-2">
+            <legend className="mb-1 text-xs font-medium text-foreground">Certificates</legend>
+            <p className="muted small text-xs text-muted-foreground">
               {certificateFileCount} certificate{certificateFileCount === 1 ? "" : "s"} imported. The file always has their names and address patterns.
             </p>
-            <label className="check">
-              <input type="checkbox" checked={includeCertFiles} onChange={(e) => setIncludeCertFiles(e.target.checked)} />
-              Include the certificate files and passphrases. The file then holds private keys: anyone with it can act as you.
-            </label>
+            <div className="flex items-start gap-2">
+              <Checkbox id="export-cert-files" checked={includeCertFiles} onCheckedChange={(c) => setIncludeCertFiles(c === true)} className="mt-0.5" />
+              <Label htmlFor="export-cert-files" className="cursor-pointer text-xs font-normal leading-relaxed text-foreground">
+                Include the certificate files and passphrases. The file then holds private keys: anyone with it can act as you.
+              </Label>
+            </div>
           </fieldset>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>
+        <div className="dialog-actions flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="secondary">
+          </Button>
+          <Button type="submit" size="sm">
             Export
-          </button>
+          </Button>
         </div>
       </form>
     </SmallModal>

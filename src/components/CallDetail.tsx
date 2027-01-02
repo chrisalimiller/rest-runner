@@ -1,4 +1,8 @@
 import { useState, type ReactNode } from "react";
+import { Lock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { currentMasker } from "../lib/secrets";
 import { formatBytes, statusClass, formatDateTime } from "../lib/format";
 import { BodyView } from "./BodyView";
@@ -7,23 +11,22 @@ import { ScriptResults, ScriptsBadge, scriptsTabLabel } from "./ScriptResults";
 import { certificateLabel } from "../lib/certificates";
 import type { RunEntry } from "../lib/run";
 import type { ResponseResult } from "../lib/types";
-import { LockIcon } from "./shell/Icons";
 
 type Tab = "overview" | "request" | "response" | "headers" | "scripts";
 
 function HeaderTable({ headers }: { headers: [string, string][] }) {
   if (!headers.length) return <p className="muted small">None</p>;
   return (
-    <table className="kv readonly">
-      <tbody>
+    <Table className="kv readonly">
+      <TableBody>
         {headers.map(([k, v], i) => (
-          <tr key={`${k}-${i}`}>
-            <td>{k}</td>
-            <td>{v}</td>
-          </tr>
+          <TableRow key={`${k}-${i}`}>
+            <TableCell className="w-[34%] font-mono text-xs text-muted-foreground">{k}</TableCell>
+            <TableCell className="font-mono text-xs text-foreground">{v}</TableCell>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -37,7 +40,7 @@ export function CallDetail({ entry, answer }: { entry: RunEntry; answer?: (respo
 
   return (
     <div className="call-detail">
-      <div className="call-detail-head">
+      <div className="call-detail-head flex flex-wrap items-center gap-2">
         <strong>Row {entry.index + 1}</strong>
         {res ? (
           <span className={`status ${statusClass(res.status)}`}>
@@ -46,31 +49,31 @@ export function CallDetail({ entry, answer }: { entry: RunEntry; answer?: (respo
         ) : (
           <span className="status bad">{entry.sent === false ? "Not sent" : "No response"}</span>
         )}
-        <span className="muted">{res ? res.durationMs : o.ok ? 0 : o.durationMs} ms</span>
-        {res && <span className="muted">{formatBytes(res.sizeBytes)}</span>}
-        {o.certificate && <span className="muted" title={`Sent with the certificate "${o.certificate.name}"`}><LockIcon size={11} /> {certificateLabel(o.certificate)}</span>}
-        <span className={`pill ${entry.failed ? "bad" : "ok"}`}>{entry.failed ? "Fail" : "Pass"}</span>
-      </div>
-      <div className="tabs">
-        <button className={tab === "overview" ? "active" : ""} onClick={() => setTab("overview")}>
-          Notes
-        </button>
-        <button className={tab === "request" ? "active" : ""} onClick={() => setTab("request")}>
-          Request
-        </button>
-        <button className={tab === "response" ? "active" : ""} onClick={() => setTab("response")}>
-          Response
-        </button>
-        <button className={tab === "headers" ? "active" : ""} onClick={() => setTab("headers")}>
-          Headers{res ? ` ${res.headers.length}` : ""}
-        </button>
-        {scripts && (
-          <button className={tab === "scripts" ? "active" : ""} onClick={() => setTab("scripts")}>
-            {scriptsTabLabel(scripts)}
-            <ScriptsBadge run={scripts} />
-          </button>
+        <span className="muted text-xs">{res ? res.durationMs : o.ok ? 0 : o.durationMs} ms</span>
+        {res && <span className="muted text-xs">{formatBytes(res.sizeBytes)}</span>}
+        {o.certificate && (
+          <span className="muted inline-flex items-center gap-1 text-xs" title={`Sent with the certificate "${o.certificate.name}"`}>
+            <Lock className="size-3" /> {certificateLabel(o.certificate)}
+          </span>
         )}
+        <Badge variant={entry.failed ? "destructive" : "success"} className={`pill ${entry.failed ? "bad" : "ok"}`}>
+          {entry.failed ? "Fail" : "Pass"}
+        </Badge>
       </div>
+      <Tabs variant="underline" value={tab} onValueChange={(v) => setTab(v as Tab)} className="w-full gap-0">
+        <TabsList className="tabs mb-2">
+          <TabsTrigger value="overview">Notes</TabsTrigger>
+          <TabsTrigger value="request">Request</TabsTrigger>
+          <TabsTrigger value="response">Response</TabsTrigger>
+          <TabsTrigger value="headers">Headers{res ? ` ${res.headers.length}` : ""}</TabsTrigger>
+          {scripts && (
+            <TabsTrigger value="scripts">
+              {scriptsTabLabel(scripts)}
+              <ScriptsBadge run={scripts} />
+            </TabsTrigger>
+          )}
+        </TabsList>
+      </Tabs>
       <div className="call-detail-body">
         {tab === "overview" && (
           <>

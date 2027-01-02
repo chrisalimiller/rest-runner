@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
 import { looksLikeCurl } from "../../lib/curlImport";
 import { splitPlaceholders } from "../../lib/requestSummary";
 import type { Vars } from "../../lib/template";
@@ -102,7 +103,7 @@ export function UrlInput({ value, className, onKeyDown, onMouseMove, onMouseLeav
         rows={1}
         wrap={expanded ? "soft" : "off"}
         value={value}
-        className={`url-input ${className ?? ""}`.trim()}
+        className={cn("url-input outline-none placeholder:text-muted-foreground/75", className)}
         onChange={(e) => {
           if (/[\r\n]/.test(e.target.value)) e.target.value = e.target.value.replace(/[\r\n]+/g, "");
           onChange?.(e);

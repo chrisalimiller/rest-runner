@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { listPickableRequests, type PickableRequest } from "../../lib/testing/requestSources";
 import { requestLine } from "../../lib/tools/view";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
 import { CheckIcon, SearchIcon } from "../shell/Icons";
 import { usePageActive } from "../pageActive";
 import { useEscape } from "../useEscape";
@@ -121,21 +126,21 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
 
   let lastFolder: string | null = null;
   return createPortal(
-    <div
+    <Card
       ref={box}
       id={FLYOUT_ID}
       data-state="open"
-      className="add-request-flyout rr-pop-flyout"
-      role="dialog"
+      className="add-request-flyout rr-pop-flyout gap-0 rounded-lg border border-border bg-popover py-0 text-popover-foreground shadow-[0_12px_32px_-6px_rgba(1,4,9,0.68),0_4px_10px_-2px_rgba(1,4,9,0.44),inset_0_1px_0_0_rgba(255,255,255,0.05)]"
       aria-label="Add a saved request"
       style={place?.style ?? { visibility: "hidden" }}
     >
       <span className="add-request-caret" style={{ top: place?.caret ?? 12 }} aria-hidden="true" />
-      <div className="add-request-field">
+      <div className="add-request-field border-b border-border/80">
         <SearchIcon size={14} />
-        <input
+        <Input
           ref={input}
           type="text"
+          className="h-auto flex-1 border-0 bg-transparent px-0 py-0 text-[13px] text-foreground shadow-none placeholder:text-muted-foreground/80 focus-visible:ring-0"
           placeholder="Search name, folder or URL"
           aria-label="Search saved requests"
           role="combobox"
@@ -161,7 +166,7 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
           }}
         />
       </div>
-      <ul ref={list} id={`${FLYOUT_ID}-list`} className="add-request-list" role="listbox" aria-label="Saved requests">
+      <ul ref={list} id={`${FLYOUT_ID}-list`} className="add-request-list" aria-label="Saved requests">
         {shown.length === 0 && (
           <li className="add-request-none muted small" role="presentation">
             {all.length === 0 ? "No saved requests yet. Save requests in the Library first." : `No saved request matches "${query.trim()}".`}
@@ -178,7 +183,7 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
                 id={`${FLYOUT_ID}-${i}`}
                 role="option"
                 aria-selected={i === active}
-                className={`add-request-row ${i === active ? "on" : ""}`}
+                className={cn("add-request-row rounded-md transition-colors duration-75", i === active && "on bg-accent text-accent-foreground")}
                 draggable
                 title={`${o.name}: click to add, or drag into Calls`}
                 onClick={() => add(i)}
@@ -210,15 +215,15 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
                   <span className="add-request-url mono">{o.url}</span>
                 </span>
                 {just === o.r.id ? (
-                  <span className="add-request-pill ok">
+                  <Badge variant="success" className="add-request-pill ok px-1.5 py-0 text-[10px]">
                     <CheckIcon size={11} />
                     Added
-                  </span>
+                  </Badge>
                 ) : (
                   n > 0 && (
-                    <span className="add-request-pill" title={`Already in this tool${n > 1 ? ` ${n} times` : ""}`}>
+                    <Badge variant="secondary" className="add-request-pill px-1.5 py-0 text-[10px]" title={`Already in this tool${n > 1 ? ` ${n} times` : ""}`}>
                       Added{n > 1 ? ` ×${n}` : ""}
-                    </span>
+                    </Badge>
                   )
                 )}
               </div>
@@ -226,20 +231,20 @@ export function AddRequestFlyout({ anchor, counts, onAdd, onClose }: Props) {
           );
         })}
       </ul>
-      <div className="add-request-foot">
+      <div className="add-request-foot border-t border-border/80 text-muted-foreground">
         <span>
-          <kbd>↑</kbd>
-          <kbd>↓</kbd> move
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd> move
         </span>
         <span>
-          <kbd>Enter</kbd> add
+          <Kbd>Enter</Kbd> add
         </span>
         <span>or drag into Calls</span>
         <span className="push">
-          <kbd>Esc</kbd> close
+          <Kbd>Esc</Kbd> close
         </span>
       </div>
-    </div>,
+    </Card>,
     document.body,
   );
 }

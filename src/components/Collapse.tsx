@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 
 /**
  * Animated show/hide for small, always-rendered content. Height animates with the grid-rows trick;
@@ -7,10 +9,10 @@ import type { ReactNode } from "react";
  */
 export function Collapse({ open, children, className }: { open: boolean; children: ReactNode; className?: string }) {
   return (
-    <div className={`collapse ${open ? "open" : ""} ${className ?? ""}`}>
-      <div className="collapse-inner" inert={!open}>
+    <Collapsible open={open} className={cn("collapse", open && "open", className)}>
+      <CollapsibleContent forceMount className="collapse-inner" inert={!open}>
         {children}
-      </div>
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

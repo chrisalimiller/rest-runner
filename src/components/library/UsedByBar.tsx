@@ -1,9 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { navigate } from "../../lib/library/navigate";
 import { formatUsedBySummary, type RequestUses } from "../../lib/library/usedBy";
-import { ExitDiv } from "../ExitDiv";
-import { ChevronDownIcon, FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
-import { useEscape } from "../useEscape";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
+import { FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 import "./whereUsed.css";
 
 interface Props {
@@ -18,163 +20,103 @@ interface Props {
  */
 export const UsedByBar = memo(function UsedByBar({ uses, projectCount, disabled }: Props) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const summary = formatUsedBySummary(uses.counts);
   const showProjects = projectCount > 1;
-
-  const close = (restoreFocus = false) => {
-    setOpen(false);
-    setPos(null);
-    if (restoreFocus) window.setTimeout(() => triggerRef.current?.focus(), 0);
-  };
-
-  useEscape(() => close(true), open);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect();
-      const panel = panelRef.current;
-      if (!trigger || !panel) return;
-      const width = panel.offsetWidth || 360;
-      const height = panel.offsetHeight || 200;
-      const left = Math.max(8, Math.min(trigger.left, window.innerWidth - width - 8));
-      const bottom = Math.max(8, window.innerHeight - trigger.top + 6);
-      const top = Math.max(8, trigger.top - height - 6);
-      setPos(trigger.top - height - 6 >= 8 ? { bottom, left } : { top, left });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open, uses]);
-
-  // The panel cannot take focus while it is still hidden, waiting to be placed.
-  const placed = pos !== null;
-  useEffect(() => {
-    if (open && placed) panelRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-  }, [open, placed]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!panelRef.current?.contains(e.target as Node) && !triggerRef.current?.contains(e.target as Node)) close(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Tab") {
-      close(false);
-      return;
-    }
-    const buttons = [...(panelRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
-    if (buttons.length === 0) return;
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    let to = -1;
-    if (e.key === "ArrowDown") to = (i + 1) % buttons.length;
-    else if (e.key === "ArrowUp") to = (i - 1 + buttons.length) % buttons.length;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = buttons.length - 1;
-    if (to >= 0) {
-      e.preventDefault();
-      buttons[to]?.focus();
-    }
-  };
 
   if (!summary) return null;
 
   return (
-    <span className="popover-host">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="used-by-trigger"
-        disabled={disabled}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title="Saving updates these at once, with Undo. Open the list to jump to any of them."
-        onClick={() => (open ? close(false) : setOpen(true))}
-      >
-        <span className="used-by-trigger-text">{summary}</span>
-        <ChevronDownIcon size={11} />
-      </button>
-      {open && !disabled && (
-        <ExitDiv
-          ref={panelRef}
-          className="popover-panel used-by-popover rr-pop rr-pop-bl"
-          role="dialog"
-          aria-label={summary}
-          style={pos ?? { visibility: "hidden" }}
-          onKeyDown={onKeyDown}
+    <Popover open={open && !disabled} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="used-by-trigger h-6 px-1.5 text-xs font-medium text-muted-foreground hover:bg-[#21262d] hover:text-[#e6edf3] transition-colors duration-150"
+          disabled={disabled}
+          title="Saving updates these at once, with Undo. Open the list to jump to any of them."
         >
-          <p className="used-by-popover-head">Saving updates these at once, with Undo.</p>
-          <div className="used-by-popover-list">
-            {uses.cases.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                className="used-by-popover-row"
-                onClick={() => {
-                  close(false);
-                  navigate({ kind: "suite", id: c.suiteId, caseId: c.caseId });
-                }}
-              >
-                <TestingIcon size={13} className="where-used-icon" />
-                <span className="used-by-popover-name" title={c.suiteName}>
-                  {c.suiteName}
-                </span>
-                <span className="used-by-popover-detail">
-                  Case {c.caseNumber}
-                  {showProjects && c.projectName ? ` · ${c.projectName}` : ""}
-                </span>
-              </button>
-            ))}
-            {uses.flowSteps.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                className="used-by-popover-row"
-                onClick={() => {
-                  close(false);
-                  navigate({ kind: "flow", id: f.flowId, nodeId: f.nodeId });
-                }}
-              >
-                <FlowsIcon size={13} className="where-used-icon" />
-                <span className="used-by-popover-name" title={f.flowName}>
-                  {f.flowName}
-                </span>
-                <span className="used-by-popover-detail">
-                  {f.stepNumber !== null ? `Step ${f.stepNumber}` : f.stepLabel}
-                  {showProjects && f.projectName ? ` · ${f.projectName}` : ""}
-                </span>
-              </button>
-            ))}
-            {uses.toolCalls.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className="used-by-popover-row"
-                onClick={() => {
-                  close(false);
-                  navigate({ kind: "tool", id: t.toolId });
-                }}
-              >
-                <ToolsIcon size={13} className="where-used-icon" />
-                <span className="used-by-popover-name" title={t.toolName}>
-                  {t.toolName}
-                </span>
-                <span className="used-by-popover-detail">
-                  {t.callName}
-                  {showProjects && t.projectName ? ` · ${t.projectName}` : ""}
-                </span>
-              </button>
-            ))}
-          </div>
-        </ExitDiv>
-      )}
-    </span>
+          <span className="used-by-trigger-text">{summary}</span>
+          <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        className="w-[min(360px,calc(100vw-24px))] max-h-[min(320px,calc(100vh-96px))] p-1.5 flex flex-col gap-0.5"
+        aria-label={summary}
+      >
+        <p className="px-2 py-1 text-[11px] text-muted-foreground">
+          Saving updates these at once, with Undo.
+        </p>
+        <Separator className="my-0.5" />
+        <div className="min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-0.5 pt-0.5">
+          {uses.cases.map((c) => (
+            <Button
+              key={c.key}
+              variant="ghost"
+              size="sm"
+              className="h-auto w-full min-w-0 justify-start gap-2 rounded-[4px] px-2 py-1.5 text-left text-[12px] font-normal text-foreground hover:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                navigate({ kind: "suite", id: c.suiteId, caseId: c.caseId });
+              }}
+            >
+              <TestingIcon size={13} className="shrink-0 text-muted-foreground" />
+              <span className="flex-1 min-w-0 truncate font-medium" title={c.suiteName}>
+                {c.suiteName}
+              </span>
+              <span className="shrink-0 max-w-[140px] truncate text-[11px] text-muted-foreground">
+                Case {c.caseNumber}
+                {showProjects && c.projectName ? ` · ${c.projectName}` : ""}
+              </span>
+            </Button>
+          ))}
+          {uses.flowSteps.map((f) => (
+            <Button
+              key={f.key}
+              variant="ghost"
+              size="sm"
+              className="h-auto w-full min-w-0 justify-start gap-2 rounded-[4px] px-2 py-1.5 text-left text-[12px] font-normal text-foreground hover:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                navigate({ kind: "flow", id: f.flowId, nodeId: f.nodeId });
+              }}
+            >
+              <FlowsIcon size={13} className="shrink-0 text-muted-foreground" />
+              <span className="flex-1 min-w-0 truncate font-medium" title={f.flowName}>
+                {f.flowName}
+              </span>
+              <span className="shrink-0 max-w-[140px] truncate text-[11px] text-muted-foreground">
+                {f.stepNumber !== null ? `Step ${f.stepNumber}` : f.stepLabel}
+                {showProjects && f.projectName ? ` · ${f.projectName}` : ""}
+              </span>
+            </Button>
+          ))}
+          {uses.toolCalls.map((t) => (
+            <Button
+              key={t.key}
+              variant="ghost"
+              size="sm"
+              className="h-auto w-full min-w-0 justify-start gap-2 rounded-[4px] px-2 py-1.5 text-left text-[12px] font-normal text-foreground hover:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                navigate({ kind: "tool", id: t.toolId });
+              }}
+            >
+              <ToolsIcon size={13} className="shrink-0 text-muted-foreground" />
+              <span className="flex-1 min-w-0 truncate font-medium" title={t.toolName}>
+                {t.toolName}
+              </span>
+              <span className="shrink-0 max-w-[140px] truncate text-[11px] text-muted-foreground">
+                {t.callName}
+                {showProjects && t.projectName ? ` · ${t.projectName}` : ""}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 });

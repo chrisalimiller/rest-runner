@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import { matchesShortcut } from "../../lib/shortcuts";
 
 export interface Editing {
@@ -43,9 +44,9 @@ export function CellEditor({ editing, label, onDone }: Props) {
   }, []);
 
   return (
-    <textarea
+    <Textarea
       ref={field}
-      className="rs-editor"
+      className="rs-editor min-h-0 rounded-none border-0 bg-background px-1.5 py-0.5 text-[12px] shadow-none focus-visible:ring-1 focus-visible:ring-ring"
       aria-label={label}
       value={text}
       rows={Math.min(MOST_LINES, text.split("\n").length)}

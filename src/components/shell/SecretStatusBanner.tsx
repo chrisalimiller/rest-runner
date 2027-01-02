@@ -1,9 +1,11 @@
 import { useState, useSyncExternalStore } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { isHydrated, retry, status, subscribe, type StoreStatus } from "../../lib/secretStore";
 import { secretInputsDisabled, secretStatusMessage, shouldShowBanner, statusOffersRetry } from "../../lib/secretsUi";
 import { useSidePanels } from "../../lib/sidePanels";
+import { AlertIcon, CloseIcon } from "./Icons";
 import "./shell.css";
-import { CloseIcon } from "./Icons";
 
 export function useSecretStatus(): StoreStatus {
   return useSyncExternalStore(subscribe, status);
@@ -34,15 +36,25 @@ export function SecretStatusBanner({ variant, hasSecrets }: Props) {
   if (variant === "shell" && panelOpen && s !== "browser-fallback") return null;
   if (!shouldShowBanner(s, hasSecrets, dismissed[variant])) return null;
   return (
-    <div className={`secret-banner ${variant}`} role="status" aria-live="polite">
-      <span className="secret-banner-text">{secretStatusMessage(s)}</span>
+    <Alert
+      variant="warning"
+      className={`secret-banner ${variant} flex items-center gap-2 px-3 py-1.5`}
+      role="status"
+      aria-live="polite"
+    >
+      <AlertIcon size={14} className="shrink-0" />
+      <AlertDescription className="secret-banner-text min-w-0 flex-1 text-xs text-foreground">
+        {secretStatusMessage(s)}
+      </AlertDescription>
       {statusOffersRetry(s) && (
-        <button className="link-btn small" onClick={() => void retry()}>
+        <Button variant="link" size="xs" className="link-btn small h-auto px-1 text-xs" onClick={() => void retry()}>
           Retry
-        </button>
+        </Button>
       )}
-      <button
-        className="icon-btn secret-banner-close"
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="icon-btn secret-banner-close ml-auto shrink-0"
         aria-label="Dismiss"
         title="Dismiss for this session"
         onClick={() => {
@@ -50,8 +62,8 @@ export function SecretStatusBanner({ variant, hasSecrets }: Props) {
           bump((n) => n + 1);
         }}
       >
-        <CloseIcon />
-      </button>
-    </div>
+        <CloseIcon size={13} />
+      </Button>
+    </Alert>
   );
 }

@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { locate } from "../../lib/collections";
 import type { Environment } from "../../lib/environments";
 import { editFlow, forgetStepForms } from "../../lib/flows/flowView";
@@ -25,10 +26,12 @@ import {
 import { requestFinder, resolveSuites } from "../../lib/testing/caseRequest";
 import { changeTools, forgetTool, isToolDirty, patchTool, savedTool, toolViews } from "../../lib/tools/toolView";
 import type { RequestDef } from "../../lib/types";
-import { ExitDiv } from "../ExitDiv";
-import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, FlowsIcon, SearchIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
+import { FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 import { useToast } from "../shell/Toast";
-import { useEscape } from "../useEscape";
 import "./whereUsed.css";
 
 const stepText = (node: FlowNode) => JSON.stringify({ ...node, position: null });
@@ -60,7 +63,6 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [pickFlow, setPickFlow] = useState<({ flow: Flow } & FlowPlaces) | null>(null);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const library = useSyncExternalStore(libraryStore.subscribe, libraryStore.get);
@@ -68,53 +70,10 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
 
   const close = (restoreFocus = false) => {
     setOpen(false);
-    setPos(null);
     setQuery("");
     setPickFlow(null);
     if (restoreFocus) window.setTimeout(() => triggerRef.current?.focus(), 0);
   };
-
-  useEscape(() => {
-    if (pickFlow) setPickFlow(null);
-    else close(true);
-  }, open);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect();
-      const panel = panelRef.current;
-      if (!trigger || !panel) return;
-      const width = panel.offsetWidth || 320;
-      const height = panel.offsetHeight || 260;
-      const left = Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8));
-      const top = Math.max(8, Math.min(trigger.bottom + 4, window.innerHeight - height - 8));
-      setPos({ top, left });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open, pickFlow, query]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!panelRef.current?.contains(e.target as Node) && !triggerRef.current?.contains(e.target as Node)) close(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  // Move focus to the first button (or search input) when opening or changing view.
-  // The panel cannot take focus while it is still hidden, waiting to be placed.
-  const placed = pos !== null;
-  useEffect(() => {
-    if (!open || !placed) return;
-    const target = pickFlow
-      ? panelRef.current?.querySelector<HTMLElement>(".use-in-list button")
-      : panelRef.current?.querySelector<HTMLElement>("input, .use-in-list button");
-    target?.focus();
-  }, [open, placed, pickFlow]);
 
   const projectNames = useMemo(() => new Map(library.projects.map((p) => [p.id, p.name])), [library.projects]);
   const showProjects = library.projects.length > 1;
@@ -357,158 +316,175 @@ export const UseIn = memo(function UseIn({ requestId, isExample, projectId, acti
   const hasMatches = !q || suites.length > 0 || flows.length > 0 || tools.length > 0;
 
   return (
-    <span className="popover-host">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="secondary use-in-btn"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => (open ? close(false) : setOpen(true))}
-        title="Add this saved request to a suite, flow or tool"
-      >
-        + Use this request in…
-        <ChevronDownIcon size={11} />
-      </button>
-      {open && (
-        <ExitDiv
-          ref={panelRef}
-          className="popover-panel use-in-popover rr-pop rr-pop-tr"
-          role="dialog"
-          aria-label="Use this request in"
-          style={pos ?? { visibility: "hidden" }}
-          onKeyDown={onKeyDown}
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) close(false);
+        else setOpen(true);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="outline"
+          size="xs"
+          className="use-in-btn gap-1 text-muted-foreground hover:text-foreground"
+          title="Add this saved request to a suite, flow or tool"
         >
-          {pickFlow ? (
-            <>
-              <div className="use-in-subhead">
-                <button type="button" className="link-btn small icon-label" onClick={() => setPickFlow(null)}>
-                  <ArrowLeftIcon size={12} /> Back
-                </button>
-                <span className="use-in-subhead-title" title={pickFlow.flow.name}>
-                  {pickFlow.flow.name || "(unnamed flow)"}
-                </span>
-              </div>
-              <div className="use-in-list">
-                {pickFlow.end && (
-                  <button type="button" className="use-in-item use-in-item-new" onClick={() => commitToFlow(pickFlow.flow.id, pickFlow.end!)}>
-                    <span className="use-in-item-name">At the end</span>
-                  </button>
-                )}
-                {pickFlow.steps.map((s) => (
-                  <button key={s.nodeId} type="button" className="use-in-item" onClick={() => commitToFlow(pickFlow.flow.id, { after: s.nodeId })}>
-                    <span className="use-in-item-name" title={`After step ${s.stepNumber}: ${s.label}`}>
-                      After step {s.stepNumber}: {s.label}
-                    </span>
-                  </button>
-                ))}
-                {!pickFlow.end && pickFlow.steps.length === 0 && (
-                  <button
-                    type="button"
-                    className="use-in-item"
-                    onClick={() => {
-                      close(false);
-                      navigate({ kind: "flow", id: pickFlow.flow.id });
-                    }}
-                  >
-                    <span className="use-in-item-name">Open the Map to place it yourself</span>
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              {showSearch && (
-                <label className="use-in-search">
-                  <SearchIcon size={13} />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Filter suites, flows and tools"
-                    aria-label="Filter suites, flows and tools"
-                    spellCheck={false}
-                  />
-                </label>
+          + Use this request in…
+          <ChevronDown className="size-3" aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        ref={panelRef}
+        align="end"
+        sideOffset={4}
+        className="w-[min(320px,calc(100vw-24px))] max-h-[min(400px,calc(100vh-72px))] p-1.5 flex flex-col gap-1"
+        aria-label="Use this request in"
+        onEscapeKeyDown={(e) => {
+          if (pickFlow) {
+            e.preventDefault();
+            setPickFlow(null);
+          }
+        }}
+        onKeyDown={onKeyDown}
+      >
+        {pickFlow ? (
+          <>
+            <div className="flex items-center gap-2 px-1 pb-1.5 border-b border-border/70">
+              <Button type="button" variant="ghost" size="xs" className="h-6 px-1.5 gap-1" onClick={() => setPickFlow(null)}>
+                <ArrowLeft className="size-3" aria-hidden /> Back
+              </Button>
+              <span className="flex-1 min-w-0 truncate text-xs font-semibold text-foreground" title={pickFlow.flow.name}>
+                {pickFlow.flow.name || "(unnamed flow)"}
+              </span>
+            </div>
+            <div className="use-in-list">
+              {pickFlow.end && (
+                <Button variant="ghost" size="sm" className="use-in-item use-in-item-new h-auto w-full justify-start font-medium" onClick={() => commitToFlow(pickFlow.flow.id, pickFlow.end!)}>
+                  <span className="use-in-item-name">At the end</span>
+                </Button>
               )}
-              <div className="use-in-list">
-                {!hasMatches ? (
-                  <p className="use-in-empty muted small">Nothing matches.</p>
-                ) : (
-                  <>
-                    <div className="use-in-group">
-                      <div className="use-in-group-head">
-                        <TestingIcon size={13} /> Suites
-                      </div>
-                      {!q && (
-                        <button type="button" className="use-in-item use-in-item-new" onClick={addToNewSuite}>
-                          <span className="use-in-item-name">+ New suite</span>
-                        </button>
-                      )}
-                      {suites.map((s) => {
-                        const proj = showProjects && s.projectId ? projectNames.get(s.projectId) : undefined;
-                        return (
-                          <button key={s.id} type="button" className="use-in-item" onClick={() => addToExistingSuite(s.id)}>
-                            <span className="use-in-item-name" title={s.name}>
-                              {s.name || "(unnamed suite)"}
-                            </span>
-                            {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="use-in-group">
-                      <div className="use-in-group-head">
-                        <FlowsIcon size={13} /> Flows
-                      </div>
-                      {!q && (
-                        <button type="button" className="use-in-item use-in-item-new" onClick={addToNewFlow}>
-                          <span className="use-in-item-name">+ New flow</span>
-                        </button>
-                      )}
-                      {flows.map((f) => {
-                        const proj = showProjects && f.projectId ? projectNames.get(f.projectId) : undefined;
-                        const hasSteps = f.nodes.some((n) => n.type !== "start" && n.type !== "schedule" && n.type !== "note");
-                        return (
-                          <button key={f.id} type="button" className="use-in-item" onClick={() => chooseFlow(f)}>
-                            <span className="use-in-item-name" title={f.name}>
-                              {f.name || "(unnamed flow)"}
-                            </span>
-                            {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
-                            {hasSteps && <ChevronRightIcon size={11} />}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="use-in-group">
-                      <div className="use-in-group-head">
-                        <ToolsIcon size={13} /> Tools
-                      </div>
-                      {!q && (
-                        <button type="button" className="use-in-item use-in-item-new" onClick={addToNewTool}>
-                          <span className="use-in-item-name">+ New tool</span>
-                        </button>
-                      )}
-                      {tools.map((t) => {
-                        const proj = showProjects && t.projectId ? projectNames.get(t.projectId) : undefined;
-                        return (
-                          <button key={t.id} type="button" className="use-in-item" onClick={() => addToExistingTool(t.id)}>
-                            <span className="use-in-item-name" title={t.name}>
-                              {t.name || "(unnamed tool)"}
-                            </span>
-                            {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
+              {pickFlow.steps.map((s) => (
+                <Button key={s.nodeId} variant="ghost" size="sm" className="use-in-item h-auto w-full justify-start font-normal" onClick={() => commitToFlow(pickFlow.flow.id, { after: s.nodeId })}>
+                  <span className="use-in-item-name" title={`After step ${s.stepNumber}: ${s.label}`}>
+                    After step {s.stepNumber}: {s.label}
+                  </span>
+                </Button>
+              ))}
+              {!pickFlow.end && pickFlow.steps.length === 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="use-in-item h-auto w-full justify-start font-normal"
+                  onClick={() => {
+                    close(false);
+                    navigate({ kind: "flow", id: pickFlow.flow.id });
+                  }}
+                >
+                  <span className="use-in-item-name">Open the Map to place it yourself</span>
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            {showSearch && (
+              <div className="relative flex items-center px-1 pb-0.5">
+                <Search className="pointer-events-none absolute left-3 size-3.5 text-muted-foreground" aria-hidden />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Filter suites, flows and tools"
+                  aria-label="Filter suites, flows and tools"
+                  spellCheck={false}
+                  className="h-7 pl-7 text-xs"
+                />
               </div>
-            </>
-          )}
-        </ExitDiv>
-      )}
-    </span>
+            )}
+            <div className="use-in-list">
+              {!hasMatches ? (
+                <p className="py-2 px-2 text-xs text-muted-foreground">Nothing matches.</p>
+              ) : (
+                <>
+                  <div className="use-in-group">
+                    <div className="use-in-group-head">
+                      <TestingIcon size={13} /> Suites
+                    </div>
+                    {!q && (
+                      <Button variant="ghost" size="sm" className="use-in-item use-in-item-new h-auto w-full justify-start font-medium" onClick={addToNewSuite}>
+                        <span className="use-in-item-name">+ New suite</span>
+                      </Button>
+                    )}
+                    {suites.map((s) => {
+                      const proj = showProjects && s.projectId ? projectNames.get(s.projectId) : undefined;
+                      return (
+                        <Button key={s.id} variant="ghost" size="sm" className="use-in-item h-auto w-full justify-start font-normal" onClick={() => addToExistingSuite(s.id)}>
+                          <span className="use-in-item-name" title={s.name}>
+                            {s.name || "(unnamed suite)"}
+                          </span>
+                          {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
+                        </Button>
+                      );
+                    })}
+                  </div>
+
+                  <Separator className="my-1" />
+
+                  <div className="use-in-group">
+                    <div className="use-in-group-head">
+                      <FlowsIcon size={13} /> Flows
+                    </div>
+                    {!q && (
+                      <Button variant="ghost" size="sm" className="use-in-item use-in-item-new h-auto w-full justify-start font-medium" onClick={addToNewFlow}>
+                        <span className="use-in-item-name">+ New flow</span>
+                      </Button>
+                    )}
+                    {flows.map((f) => {
+                      const proj = showProjects && f.projectId ? projectNames.get(f.projectId) : undefined;
+                      const hasSteps = f.nodes.some((n) => n.type !== "start" && n.type !== "schedule" && n.type !== "note");
+                      return (
+                        <Button key={f.id} variant="ghost" size="sm" className="use-in-item h-auto w-full justify-start font-normal" onClick={() => chooseFlow(f)}>
+                          <span className="use-in-item-name" title={f.name}>
+                            {f.name || "(unnamed flow)"}
+                          </span>
+                          {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
+                          {hasSteps && <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
+                        </Button>
+                      );
+                    })}
+                  </div>
+
+                  <Separator className="my-1" />
+
+                  <div className="use-in-group">
+                    <div className="use-in-group-head">
+                      <ToolsIcon size={13} /> Tools
+                    </div>
+                    {!q && (
+                      <Button variant="ghost" size="sm" className="use-in-item use-in-item-new h-auto w-full justify-start font-medium" onClick={addToNewTool}>
+                        <span className="use-in-item-name">+ New tool</span>
+                      </Button>
+                    )}
+                    {tools.map((t) => {
+                      const proj = showProjects && t.projectId ? projectNames.get(t.projectId) : undefined;
+                      return (
+                        <Button key={t.id} variant="ghost" size="sm" className="use-in-item h-auto w-full justify-start font-normal" onClick={() => addToExistingTool(t.id)}>
+                          <span className="use-in-item-name" title={t.name}>
+                            {t.name || "(unnamed tool)"}
+                          </span>
+                          {proj && <span className="use-in-item-meta" title={proj}>{proj}</span>}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 });

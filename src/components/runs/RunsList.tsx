@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { formatMs } from "../../lib/earlierSends";
 import { guardFor } from "../../lib/environments";
 import { formatDate, formatDateTime, formatTime } from "../../lib/format";
@@ -8,7 +10,7 @@ import { currentMasker } from "../../lib/secrets";
 import type { LiveRun } from "../../lib/runs/registry";
 import { CheckIcon, ClockIcon, CrossIcon, DotIcon, FlowsIcon, PinIcon, PlayFilledIcon, StopIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
 
-const HEADING_H = 34;
+const HEADING_H = 40;
 const ROW_H = 40;
 const OVERSCAN = 12;
 
@@ -391,7 +393,7 @@ export function RunsList({
                   aria-selected={isSelected}
                   aria-label={mask(`${live.name}, ${KIND_LABEL[live.kind]}, running, ${prog.sub}`)}
                   tabIndex={live.id === activeId ? 0 : -1}
-                  className={`runs-row ${isSelected ? "selected" : ""}`}
+                  className={cn("runs-row transition-colors", isSelected && "selected")}
                   style={{ top: `${top}px`, height: `${ROW_H}px` }}
                   onClick={() => onSelect(live.id, "click")}
                   onKeyDown={onRowKeyDown}
@@ -420,9 +422,11 @@ export function RunsList({
                     Running
                   </div>
                   <div role="gridcell" className="runs-action-cell">
-                    <button
+                    <Button
                       type="button"
-                      className="secondary danger runs-row-stop"
+                      variant="outline"
+                      size="xs"
+                      className="runs-row-stop border-destructive/40 text-destructive hover:bg-destructive/15 hover:text-destructive"
                       aria-label={mask(`Stop ${live.name}`)}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -434,7 +438,7 @@ export function RunsList({
                       }}
                     >
                       Stop
-                    </button>
+                    </Button>
                   </div>
                 </div>
               );
@@ -448,7 +452,13 @@ export function RunsList({
             const total = Math.max(1, summary.counts.planned, summary.counts.passed + summary.counts.failed);
             const passPct = Math.round((summary.counts.passed / total) * 100);
             const failPct = Math.round((summary.counts.failed / total) * 100);
-            const countText = cutOffNoFails ? "Cut off" : String(verdict === "failed" ? summary.counts.failed : summary.counts.passed);
+            const countText = cutOffNoFails
+              ? "Cut off"
+              : verdict === "failed"
+                ? `${summary.counts.failed} failed`
+                : verdict === "stopped"
+                  ? "Stopped"
+                  : `${summary.counts.passed} passed`;
             const toneClass = verdict === "failed" ? "bad" : verdict === "stopped" ? "stopped" : "ok";
             const envName = summary.environment.environmentName;
             const envGuard =
@@ -466,7 +476,7 @@ export function RunsList({
                 aria-selected={isSelected}
                 aria-label={mask(rowAccessibleName(stored))}
                 tabIndex={stored.id === activeId ? 0 : -1}
-                className={`runs-row ${isSelected ? "selected" : ""}`}
+                className={cn("runs-row transition-colors", isSelected && "selected")}
                 style={{ top: `${top}px`, height: `${ROW_H}px` }}
                 onClick={() => onSelect(stored.id, "click")}
                 onKeyDown={onRowKeyDown}

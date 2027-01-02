@@ -1,5 +1,21 @@
 /* Import dialog. Shared pieces (layout, pills, banners, table, segmented, reveal) live in dlg.css. */
 
+.import-modal .dlg-side {
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+}
+
+.modal.dlg-modal.import-modal.import-modal-done {
+  min-height: 0;
+  height: auto;
+  max-height: min(640px, 84vh);
+}
+
+.import-modal.import-modal-done .imp-stage-wrap > .dlg-main {
+  flex: 0 1 auto;
+  padding-bottom: 24px;
+}
+
 .import-modal .sr-only {
   position: absolute;
   width: 1px;
@@ -41,15 +57,21 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
-  border-radius: var(--r-xs);
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
   color: var(--muted);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .imp-step.on {
   background: var(--bg-hover);
   color: var(--text);
-  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 500;
+}
+
+.imp-step.on .imp-step-mark {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 .imp-step-mark {

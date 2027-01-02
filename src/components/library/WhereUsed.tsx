@@ -18,6 +18,8 @@ import type { RunSummary } from "../../lib/run";
 import { onRunSaved, running, subscribe as subscribeRuns } from "../../lib/runs/registry";
 import { getStoredRun, onRunsRemoved } from "../../lib/runs/runStore";
 import { ChevronRightIcon, ClockIcon, FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import "./whereUsed.css";
 
 interface Props {
@@ -275,9 +277,10 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns, underRows
   return (
     <section ref={section} className="where-used" aria-label="Where this request is used">
       <div className="where-used-head">
-        <button
-          type="button"
-          className="where-used-toggle"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="where-used-toggle h-auto px-1.5 py-0.5 font-medium"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setChosen(!open)}
@@ -286,8 +289,8 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns, underRows
             <ChevronRightIcon size={12} />
           </span>
           <span>Where this request is used</span>
-          {uses.items.length > 0 && <span className="where-used-count">{uses.items.length}</span>}
-        </button>
+          {uses.items.length > 0 && <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-semibold tabular-nums">{uses.items.length}</Badge>}
+        </Button>
         {open ? (
           followHint && <span className="where-used-hint muted small">{followHint}</span>
         ) : (
@@ -300,7 +303,7 @@ export const WhereUsed = memo(function WhereUsed({ requestId, csvRuns, underRows
         <div ref={list} className="where-used-body" id={panelId} style={{ maxHeight: `max(${room}px, calc(56px * var(--ui-scale)))` }}>
           {uses.items.length === 0 ? (
             <p className="where-used-empty muted small">
-              Nothing uses this request yet. Add it to a suite, flow or tool with &ldquo;Use this request in…&rdquo;.
+              Nothing uses this request yet. Add it to a suite, flow or tool with &ldquo;+ Use this request in…&rdquo;.
             </p>
           ) : (
             <ul className="where-used-list">
@@ -358,9 +361,9 @@ function WhereUsedRow({
           {name}
         </span>
         {showProject && projectName && (
-          <span className="where-used-project" title={`Project: ${projectName}`}>
+          <Badge variant="outline" className="max-w-[120px] truncate px-1.5 py-0 text-[10px] font-normal" title={`Project: ${projectName}`}>
             {projectName}
-          </span>
+          </Badge>
         )}
       </span>
       <span className="where-used-detail" title={detailTooltip(item, result?.text)}>
@@ -374,9 +377,9 @@ function WhereUsedRow({
           </>
         )}
       </span>
-      <button type="button" className="link-btn where-used-open" aria-label={openLabel(item)} onClick={() => openUse(item)}>
+      <Button type="button" variant="link" size="xs" className="where-used-open" aria-label={openLabel(item)} onClick={() => openUse(item)}>
         {item.kind === "csv-run" ? "Open run" : "Open"}
-      </button>
+      </Button>
     </li>
   );
 }

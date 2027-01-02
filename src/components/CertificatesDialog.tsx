@@ -1,5 +1,13 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { PasswordInput } from "./PasswordInput";
 import {
   expiryState,
@@ -17,10 +25,8 @@ import { fingerprintOf } from "../lib/certificatesFile";
 import { deleteCertificateFiles, importCertificate, setCertificatePassphrase } from "../lib/certificatesNative";
 import { isTauri } from "../lib/http";
 import { newId } from "../lib/ids";
-import { Modal } from "./shell/Modal";
 import { useToast } from "./shell/Toast";
 import "./certificates.css";
-import { CloseIcon } from "./shell/Icons";
 import { formatDate } from "../lib/format";
 
 interface Props {
@@ -40,7 +46,11 @@ export function useCertificates(): CertificateEntry[] {
 export function ExpiryBadge({ notAfter }: { notAfter: number }) {
   const state = expiryState(notAfter);
   if (state === "ok") return null;
-  return <span className={`cert-badge ${state}`}>{state === "expired" ? "Expired" : "Expires soon"}</span>;
+  return (
+    <Badge variant={state === "expired" ? "destructive" : "warning"} className={`cert-badge ${state} px-1.5 py-0 text-[10px]`}>
+      {state === "expired" ? "Expired" : "Expires soon"}
+    </Badge>
+  );
 }
 
 /** Certificates are kept by the desktop app, so every file operation is disabled in a plain browser. */
@@ -56,49 +66,65 @@ export function CertificatesDialog({ entryId, onClose }: Props) {
   }, [selectedId, selected, entries]);
 
   return (
-    <Modal label="Certificates" onClose={onClose} className="certs-modal">
-      <div className="modal-head">
-        <h3>Certificates</h3>
-        <button className="icon-btn" onClick={onClose} aria-label="Close">
-          <CloseIcon />
-        </button>
-      </div>
-      {!desktop && <p className="cert-note warn">Certificates only apply in the desktop app. Importing is turned off here.</p>}
-      <div className="env-layout">
-        <div className="env-list">
-          {entries.map((e) => (
-            <button key={e.id} className={e.id === selectedId ? "active" : ""} onClick={() => setSelectedId(e.id)}>
-              <span className={e.enabled ? "" : "muted"}>{e.name || "(unnamed)"}</span>
-              {e.needsFile && <span className="cert-badge soon">Needs file</span>}
-              {e.client && <ExpiryBadge notAfter={e.client.details.notAfter} />}
-            </button>
-          ))}
-          <button className={`link-btn ${selectedId === ADDING ? "active" : ""}`} onClick={() => setSelectedId(ADDING)} disabled={!desktop}>
-            + Add certificate
-          </button>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent aria-label="Certificates" className="certs-modal max-w-4xl sm:max-w-4xl gap-0 overflow-hidden p-0">
+        <div className="modal-head border-b border-border px-5 py-3.5">
+          <DialogTitle className="text-[15px] font-semibold">Certificates</DialogTitle>
         </div>
-        <div className="env-edit">
-          {selectedId === ADDING ? (
-            <ImportForm
-              onImported={(entry) => {
-                // Importing the same certificate an exported entry was waiting for completes that entry.
-                const fp = fingerprintOf(entry);
-                const waiting = loadCertificates().find((e) => e.needsFile && fp !== null && fingerprintOf(e) === fp);
-                const finished = waiting ? { ...waiting, id: entry.id, client: entry.client, ca: entry.ca, enabled: true, needsFile: undefined } : entry;
-                saveCertificates(waiting ? loadCertificates().map((e) => (e === waiting ? finished : e)) : [...loadCertificates(), entry]);
-                setSelectedId(finished.id);
-              }}
+        {!desktop && <p className="cert-note warn mx-5 mt-3">Certificates only apply in the desktop app. Importing is turned off here.</p>}
+        <div className="env-layout">
+          <div className="env-list border-r border-border bg-card/50 p-2">
+            {entries.map((e) => (
+              <Button
+                key={e.id}
+                type="button"
+                variant={e.id === selectedId ? "secondary" : "ghost"}
+                size="sm"
+                className={cn(
+                  "h-auto w-full justify-start gap-1.5 rounded-md px-2.5 py-1.5 text-left text-xs font-normal",
+                  e.id === selectedId && "active bg-accent font-medium text-foreground",
+                )}
+                onClick={() => setSelectedId(e.id)}
+              >
+                <span className={cn("truncate", !e.enabled && "muted")}>{e.name || "(unnamed)"}</span>
+                {e.needsFile && <Badge variant="warning" className="cert-badge soon px-1.5 py-0 text-[10px]">Needs file</Badge>}
+                {e.client && <ExpiryBadge notAfter={e.client.details.notAfter} />}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              variant="link"
+              size="xs"
+              className={cn("link-btn mt-1 justify-start", selectedId === ADDING && "active")}
+              onClick={() => setSelectedId(ADDING)}
               disabled={!desktop}
-              firstOne={entries.length === 0}
-              hasWaiting={entries.some((e) => e.needsFile)}
-            />
-          ) : selected ? (
-            <EntryEditor key={selected.id} entry={selected} duplicates={duplicates[selected.id]} entries={entries} desktop={desktop} />
-          ) : null}
-          <UrlTester entries={entries} />
+            >
+              + Add certificate
+            </Button>
+          </div>
+          <div className="env-edit p-5">
+            {selectedId === ADDING ? (
+              <ImportForm
+                onImported={(entry) => {
+                  // Importing the same certificate an exported entry was waiting for completes that entry.
+                  const fp = fingerprintOf(entry);
+                  const waiting = loadCertificates().find((e) => e.needsFile && fp !== null && fingerprintOf(e) === fp);
+                  const finished = waiting ? { ...waiting, id: entry.id, client: entry.client, ca: entry.ca, enabled: true, needsFile: undefined } : entry;
+                  saveCertificates(waiting ? loadCertificates().map((e) => (e === waiting ? finished : e)) : [...loadCertificates(), entry]);
+                  setSelectedId(finished.id);
+                }}
+                disabled={!desktop}
+                firstOne={entries.length === 0}
+                hasWaiting={entries.some((e) => e.needsFile)}
+              />
+            ) : selected ? (
+              <EntryEditor key={selected.id} entry={selected} duplicates={duplicates[selected.id]} entries={entries} desktop={desktop} />
+            ) : null}
+            <UrlTester entries={entries} />
+          </div>
         </div>
-      </div>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -175,30 +201,30 @@ function ImportForm({ onImported, disabled, firstOne, hasWaiting }: { onImported
           A certificate is sent automatically with every request, test and flow step whose HTTPS address matches one of its patterns. Files are copied into the app, so moving the originals later does not break anything.
         </p>
       )}
-      <label className="cert-field">
-        <span>Name</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme staging mTLS" />
-      </label>
+      <div className="cert-field">
+        <Label className="text-xs text-muted-foreground">Name</Label>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme staging mTLS" />
+      </div>
       <FileField label="Client certificate" hint=".pem .crt .cer .pfx .p12" value={certPath} onBrowse={() => browse("cert")} onClear={() => setCertPath("")} disabled={disabled} />
       {certPath && !isPfx && <FileField label="Private key" hint="only if it is not inside the certificate file" value={keyPath} onBrowse={() => browse("key")} onClear={() => setKeyPath("")} disabled={disabled} />}
       {certPath && (
-        <label className="cert-field">
-          <span>Passphrase</span>
+        <div className="cert-field">
+          <Label className="text-xs text-muted-foreground">Passphrase</Label>
           <PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={isPfx ? ".pfx/.p12 passphrase" : "only if the key is encrypted"} autoComplete="off" />
           <small className="muted">Kept in your system keychain, not in the app's files.</small>
-        </label>
+        </div>
       )}
       <FileField label="CA certificate (optional)" hint="trust a private or self-signed server" value={caPath} onBrowse={() => browse("ca")} onClear={() => setCaPath("")} disabled={disabled} />
-      <label className="cert-field">
-        <span>Use for these addresses (one per line){hasWaiting ? ". Can stay empty when finishing an entry that needs its file." : ""}</span>
-        <textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={3} spellCheck={false} placeholder={"api.acme.com\n*.staging.acme.com\napi.acme.com:8443/v2"} />
+      <div className="cert-field">
+        <Label className="text-xs text-muted-foreground">Use for these addresses (one per line){hasWaiting ? ". Can stay empty when finishing an entry that needs its file." : ""}</Label>
+        <Textarea value={patterns} onChange={(e) => setPatterns(e.target.value)} rows={3} spellCheck={false} placeholder={"api.acme.com\n*.staging.acme.com\napi.acme.com:8443/v2"} className="font-mono text-xs" />
         {patternProblems.length > 0 && <small className="cert-error">{patternProblems[0]}</small>}
-      </label>
+      </div>
       {error && <p className="cert-error">{error}</p>}
       <div className="cert-actions">
-        <button type="submit" className="primary" disabled={!canImport}>
+        <Button type="submit" size="sm" disabled={!canImport}>
           {busy ? "Importing…" : "Import"}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -207,16 +233,16 @@ function ImportForm({ onImported, disabled, firstOne, hasWaiting }: { onImported
 function FileField({ label, hint, value, onBrowse, onClear, disabled }: { label: string; hint: string; value: string; onBrowse: () => void; onClear: () => void; disabled: boolean }) {
   return (
     <div className="cert-field">
-      <span>{label}</span>
-      <div className="cert-file">
-        <input readOnly value={value} placeholder={hint} aria-label={label} title={value} />
-        <button type="button" className="secondary" onClick={onBrowse} disabled={disabled}>
+      <Label className="text-xs text-muted-foreground">{label}</Label>
+      <div className="cert-file flex items-center gap-2">
+        <Input readOnly value={value} placeholder={hint} aria-label={label} title={value} />
+        <Button type="button" variant="secondary" size="sm" onClick={onBrowse} disabled={disabled}>
           Choose…
-        </button>
+        </Button>
         {value && (
-          <button type="button" className="secondary" onClick={onClear} aria-label={`Clear ${label}`}>
+          <Button type="button" variant="outline" size="sm" onClick={onClear} aria-label={`Clear ${label}`}>
             Clear
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -274,19 +300,20 @@ function EntryEditor({ entry, duplicates, entries, desktop }: { entry: Certifica
 
   return (
     <div className="cert-entry">
-      <div className="env-edit-head">
-        <input value={entry.name} onChange={(e) => update({ name: e.target.value })} aria-label="Certificate name" />
-        <label className="cert-enabled">
-          <input type="checkbox" checked={entry.enabled} disabled={entry.needsFile} onChange={(e) => update({ enabled: e.target.checked })} /> Enabled
-        </label>
+      <div className="env-edit-head flex items-center gap-2">
+        <Input value={entry.name} onChange={(e) => update({ name: e.target.value })} aria-label="Certificate name" className="flex-1" />
+        <div className="cert-enabled flex items-center gap-1.5">
+          <Checkbox id={`cert-enabled-${entry.id}`} checked={entry.enabled} disabled={entry.needsFile} onCheckedChange={(c) => update({ enabled: c === true })} />
+          <Label htmlFor={`cert-enabled-${entry.id}`} className="cursor-pointer text-xs font-normal text-foreground">Enabled</Label>
+        </div>
         {confirmDelete ? (
-          <button className="secondary danger" onClick={() => void remove()}>
+          <Button type="button" variant="destructive" size="sm" onClick={() => void remove()}>
             Delete for good
-          </button>
+          </Button>
         ) : (
-          <button className="secondary danger" onClick={() => setConfirmDelete(true)} onBlur={() => setConfirmDelete(false)}>
+          <Button type="button" variant="outline" size="sm" className="text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive" onClick={() => setConfirmDelete(true)} onBlur={() => setConfirmDelete(false)}>
             Delete
-          </button>
+          </Button>
         )}
       </div>
 
@@ -295,12 +322,13 @@ function EntryEditor({ entry, duplicates, entries, desktop }: { entry: Certifica
           This entry came from a workspace file without the certificate files, so it is switched off. Use <strong>+ Add certificate</strong> to import the same certificate: this entry is filled in and switched on by its fingerprint.
         </p>
       )}
-      <label className="cert-field">
-        <span>Use for these addresses (one per line)</span>
-        <textarea
+      <div className="cert-field">
+        <Label className="text-xs text-muted-foreground">Use for these addresses (one per line)</Label>
+        <Textarea
           value={patternText}
           rows={3}
           spellCheck={false}
+          className="font-mono text-xs"
           onChange={(e) => {
             setPatternText(e.target.value);
             const next = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -316,7 +344,7 @@ function EntryEditor({ entry, duplicates, entries, desktop }: { entry: Certifica
         {duplicates && duplicates.length > 0 && (
           <small className="cert-warn">Also used by {duplicates.join(", ")} for the same address. The one higher in the list wins.</small>
         )}
-      </label>
+      </div>
 
       {entry.client && (
         <>
@@ -324,12 +352,12 @@ function EntryEditor({ entry, duplicates, entries, desktop }: { entry: Certifica
           {entry.client.keyUnencrypted && <p className="cert-note warn">This private key has no passphrase. It is stored in the app's data folder, readable by your user account only.</p>}
           {entry.client.hasPassphrase && desktop && (
             <div className="cert-field">
-              <span>Change passphrase</span>
-              <div className="cert-file">
+              <Label className="text-xs text-muted-foreground">Change passphrase</Label>
+              <div className="cert-file flex items-center gap-2">
                 <PasswordInput value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="New passphrase" autoComplete="off" />
-                <button className="secondary" onClick={() => void changePassphrase()} disabled={!passphrase}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => void changePassphrase()} disabled={!passphrase}>
                   Save
-                </button>
+                </Button>
               </div>
               {passphraseError && <small className="cert-error">{passphraseError}</small>}
             </div>
@@ -339,9 +367,12 @@ function EntryEditor({ entry, duplicates, entries, desktop }: { entry: Certifica
       {entry.ca && (
         <>
           <Details title={`CA certificate${entry.ca.count > 1 ? ` (1 of ${entry.ca.count})` : ""}`} details={entry.ca.details} />
-          <label className="cert-enabled">
-            <input type="checkbox" checked={!!entry.caOnly} onChange={(e) => update({ caOnly: e.target.checked })} /> Trust only this CA for these addresses (ignore the system's trusted roots)
-          </label>
+          <div className="cert-enabled flex items-center gap-2">
+            <Checkbox id={`cert-ca-only-${entry.id}`} checked={!!entry.caOnly} onCheckedChange={(c) => update({ caOnly: c === true })} />
+            <Label htmlFor={`cert-ca-only-${entry.id}`} className="cursor-pointer text-xs font-normal text-foreground">
+              Trust only this CA for these addresses (ignore the system's trusted roots)
+            </Label>
+          </div>
         </>
       )}
     </div>
@@ -366,11 +397,11 @@ function UrlTester({ entries }: { entries: CertificateEntry[] }) {
     else result = url.includes("{{") ? "Fill in the {{placeholders}} first: matching uses the final address." : "No certificate matches this address.";
   }
   return (
-    <div className="cert-tester">
-      <label className="cert-field">
-        <span>Test an address</span>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.acme.com/v2/users" spellCheck={false} />
-      </label>
+    <div className="cert-tester border-t border-border pt-3">
+      <div className="cert-field">
+        <Label className="text-xs text-muted-foreground">Test an address</Label>
+        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.acme.com/v2/users" spellCheck={false} className="font-mono text-xs" />
+      </div>
       {result && <p className="small cert-result">{result}</p>}
     </div>
   );

@@ -10,7 +10,10 @@ import type { ItemKind } from "../../lib/library/tabs";
 import { setQuery, useTreeView } from "../../lib/library/treeView";
 import { running, subscribe as subscribeRuns } from "../../lib/runs/registry";
 import { resolveToolEnvironment } from "../../lib/tools/environment";
-import { SearchIcon } from "../shell/Icons";
+import { Download, Plus, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 import { OverflowMenu, type MenuItem } from "../shell/OverflowMenu";
 import { environmentLabel } from "../tools/EnvironmentBar";
 import { useEnvironments } from "../useEnvironments";
@@ -102,9 +105,9 @@ export const LibrarySidebar = memo(function LibrarySidebar({ active, handlers, o
   return (
     <aside className={`library-sidebar ${overlay ? "overlay" : ""}`} aria-label="Library">
       <div className="library-side-head">
-        <label className="side-search">
-          <SearchIcon />
-          <input
+        <div className="side-search relative flex-1 min-w-0 h-7">
+          <Search className="size-3.5 shrink-0 text-muted-foreground pointer-events-none" aria-hidden />
+          <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -119,19 +122,40 @@ export const LibrarySidebar = memo(function LibrarySidebar({ active, handlers, o
             placeholder="Filter the library"
             aria-label="Filter the library"
             spellCheck={false}
+            className="h-full border-0 bg-transparent px-0 py-0 text-xs shadow-none focus-visible:border-0 focus-visible:ring-0"
           />
-        </label>
+        </div>
         <OverflowMenu label="Library menu" items={exportItems} />
       </div>
+      <Separator className="bg-[rgba(240,246,252,0.06)]" />
       <div className="side-body">
-        {rows.length > 0 ? <LibraryTree rows={rows} active={active} renaming={renaming} info={info} handlers={handlers} /> : <p className="muted small side-note" role="status">Nothing matches.</p>}
-        {empty && <p className="muted small side-note">Save a request, or make a suite, a flow or a tool with New. Import brings in a file from Postman, Insomnia, Bruno or REST Runner.</p>}
+        {rows.length > 0 ? <LibraryTree rows={rows} active={active} renaming={renaming} info={info} handlers={handlers} /> : <p className="muted small side-note text-muted-foreground" role="status">Nothing matches.</p>}
+        {empty && <p className="muted small side-note text-muted-foreground">Save a request, or make a suite, a flow or a tool with New. Import brings in a file from Postman, Insomnia, Bruno or REST Runner.</p>}
       </div>
       <div className="side-foot">
-        <OverflowMenu label="New" items={newItems} up trigger="+ New" triggerClass="secondary library-new" triggerTitle={inProject ? `New, in the project ${inProject}` : "New request, suite, flow, tool, collection or project"} />
-        <button className="secondary" onClick={openImportDialog} title="Import collections, environments, suites, flows and tools from Postman, Insomnia, Bruno, .env or REST Runner files">
-          Import
-        </button>
+        <OverflowMenu
+          label="New"
+          items={newItems}
+          up
+          trigger={
+            <>
+              <Plus className="size-3.5 shrink-0" aria-hidden />
+              <span>New</span>
+            </>
+          }
+          triggerClass="secondary library-new"
+          triggerTitle={inProject ? `New, in the project ${inProject}` : "New request, suite, flow, tool, collection or project"}
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          className="library-import"
+          onClick={openImportDialog}
+          title="Import collections, environments, suites, flows and tools from Postman, Insomnia, Bruno, .env or REST Runner files"
+        >
+          <Download className="size-3.5 shrink-0" aria-hidden />
+          <span>Import</span>
+        </Button>
       </div>
     </aside>
   );

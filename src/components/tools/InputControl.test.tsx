@@ -12,8 +12,8 @@ describe("InputControl", () => {
     expect(text).toContain('placeholder="42"');
     expect(text).toContain("Subscriber");
     const dropdown = show({ name: "r", label: "Region", kind: "dropdown", options: ["EU", "US"], default: "US" });
-    expect(dropdown).toContain("<select");
-    expect(dropdown).toContain('<option value="US" selected');
+    expect(dropdown).toContain('role="combobox"');
+    expect(dropdown).toContain(">US<");
   });
 
   it("a number is a number field with its bounds and step, and the default as the hint", () => {
@@ -57,9 +57,9 @@ describe("InputControl", () => {
     expect(off).toContain('role="switch"');
     expect(off).toContain("Dry run");
     expect(off).toContain(">no<");
-    expect(off).not.toContain("checked");
+    expect(off).toContain('aria-checked="false"');
     const on = show(toggle, "true");
-    expect(on).toContain("checked");
+    expect(on).toContain('aria-checked="true"');
     expect(on).toContain(">yes<");
     expect(show({ name: "t", label: "T", kind: "toggle", default: "true" })).toContain(">On<");
     expect(show({ name: "t", label: "T", kind: "toggle" })).toContain(">Off<");
@@ -71,11 +71,11 @@ describe("InputControl", () => {
     expect(show(pick)).toContain("disabled");
     expect(show(pick, "", [])).toContain("No choices came back");
     const html = show(pick, "B2", [{ value: "A1", label: "Alpha" }, { value: "B2", label: "Beta" }]);
-    expect(html).toContain('<option value="B2" selected');
-    expect(html).toContain(">Alpha<");
-    expect(html).not.toContain("disabled");
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain(">Beta<");
+    expect(html).not.toContain('disabled=""');
     // A value that is no longer offered shows the first choice, which is the one a lookup uses.
-    expect(show(pick, "gone", [{ value: "A1", label: "Alpha" }])).toContain('<option value="A1" selected');
+    expect(show(pick, "gone", [{ value: "A1", label: "Alpha" }])).toContain(">Alpha<");
   });
 
   it("every control has its label as its accessible name", () => {

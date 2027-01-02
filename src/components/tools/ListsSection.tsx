@@ -2,6 +2,10 @@ import { useState } from "react";
 import { callBody } from "../../lib/tools/engine";
 import { addFoundList, addListByPath, addListTable, findLists, listOutline, pickHasNoTable, removeList, updateList, type FoundList, type ListNode } from "../../lib/tools/listBuilder";
 import type { CallResult, Tool, ToolCall } from "../../lib/tools/types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { TrashIcon } from "../shell/Icons";
 import { RuleEditor } from "./ListControls";
 
@@ -27,9 +31,9 @@ export function ListsSection({ tool, call, result, onChange }: Props) {
 
   return (
     <div className="call-lists" role="group" aria-label={`Lists in ${call.name}`}>
-      <h5>Lists</h5>
+      <h5 className="text-xs font-semibold text-foreground">Lists</h5>
       {outline.nodes.length === 0 && outline.suggestions.length === 0 && (
-        <p className="small muted">{hasSample ? "The answer has no lists." : "Look up to find the lists in the answer."}</p>
+        <p className="small muted text-muted-foreground">{hasSample ? "The answer has no lists." : "Look up to find the lists in the answer."}</p>
       )}
       {outline.nodes.length > 0 && (
         <ul className="list-tree">
@@ -39,17 +43,17 @@ export function ListsSection({ tool, call, result, onChange }: Props) {
         </ul>
       )}
       {outline.suggestions.length > 0 && (
-        <div className="list-found">
-          <span className="muted small">Found in the answer:</span>
+        <div className="list-found flex flex-wrap items-center gap-1.5">
+          <span className="muted small text-muted-foreground">Found in the answer:</span>
           {outline.suggestions.map((f) => (
-            <button key={f.path} type="button" className="link-btn small" onClick={() => add(f)} title={`Add the list at ${f.path}`}>
+            <Button key={f.path} type="button" variant="link" size="xs" className="link-btn small" onClick={() => add(f)} title={`Add the list at ${f.path}`}>
               + {f.name} ({f.size})
-            </button>
+            </Button>
           ))}
         </div>
       )}
       <form
-        className="list-add-path"
+        className="list-add-path flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           const r = addListByPath(tool, call.id, path);
@@ -59,10 +63,10 @@ export function ListsSection({ tool, call, result, onChange }: Props) {
           }
         }}
       >
-        <input type="text" className="mono" value={path} placeholder="Or type a path, e.g. $.devices" aria-label={`Path of a list in ${call.name}`} spellCheck={false} onChange={(e) => setPath(e.target.value)} />
-        <button type="submit" className="secondary" disabled={!path.trim()}>
+        <Input type="text" className="mono h-8 text-xs" value={path} placeholder="Or type a path, e.g. $.devices" aria-label={`Path of a list in ${call.name}`} spellCheck={false} onChange={(e) => setPath(e.target.value)} />
+        <Button type="submit" variant="secondary" size="sm" className="secondary" disabled={!path.trim()}>
           Add
-        </button>
+        </Button>
       </form>
     </div>
   );
@@ -73,33 +77,33 @@ function ListItem({ tool, call, node, onChange, onAdd }: { tool: Tool; call: Too
   const patch = (p: Partial<typeof list>) => onChange(updateList(tool, call.id, list.id, p));
   const items = found ? [found.first] : [];
   return (
-    <li className="list-card">
-      <div className="list-head">
-        <input className="list-name" type="text" value={list.name} aria-label="List name" onChange={(e) => patch({ name: e.target.value })} spellCheck={false} />
-        <span className="muted small list-size" title={found ? `Read from ${list.path || "$"}` : "This path is not a list in the answer"}>
+    <li className="list-card rounded-md border border-border bg-card/60 p-2.5">
+      <div className="list-head flex items-center gap-2">
+        <Input className="list-name h-7 text-xs font-medium" type="text" value={list.name} aria-label="List name" onChange={(e) => patch({ name: e.target.value })} spellCheck={false} />
+        <Badge variant={found ? "secondary" : "outline"} className="muted small list-size shrink-0 text-[10px]" title={found ? `Read from ${list.path || "$"}` : "This path is not a list in the answer"}>
           {found ? `${found.size} ${found.size === 1 ? "item" : "items"}` : "not in the answer"}
-        </span>
-        <button type="button" className="icon-btn" aria-label={`Remove list ${list.name}`} title="Remove this list. Values that read it show as missing." onClick={() => onChange(removeList(tool, call.id, list.id))}>
+        </Badge>
+        <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove list ${list.name}`} title="Remove this list. Values that read it show as missing." onClick={() => onChange(removeList(tool, call.id, list.id))}>
           <TrashIcon />
-        </button>
+        </Button>
       </div>
-      <div className="list-path mono small muted">{list.parentListId ? `in each item: ${list.path || "$"}` : list.path || "$"}</div>
+      <div className="list-path mono small muted text-muted-foreground">{list.parentListId ? `in each item: ${list.path || "$"}` : list.path || "$"}</div>
       <div className="list-rule">
-        <span className="small muted">Item to use</span>
+        <span className="small muted text-muted-foreground">Item to use</span>
         <RuleEditor ctx={{ tool, callId: call.id, items }} rule={list.choose} label={list.name} onChange={(choose) => patch({ choose })} />
       </div>
       {pickHasNoTable(tool, call, list.id) && (
         <p className="small tone-warn list-no-table" role="status">
           Nothing shows this list, so a lookup would wait for a row you cannot pick.{" "}
-          <button type="button" className="link-btn small" onClick={() => onChange(addListTable(tool, call.id, list.id))}>
+          <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => onChange(addListTable(tool, call.id, list.id))}>
             Add a table for {list.name}
-          </button>
+          </Button>
         </p>
       )}
-      <label className="field small list-label">
+      <Label className="field small list-label flex-col items-stretch gap-1">
         Shown when choosing
-        <input type="text" className="mono" value={list.labelPath} placeholder="$.name" aria-label={`Shown when choosing in ${list.name}`} spellCheck={false} onChange={(e) => patch({ labelPath: e.target.value })} />
-      </label>
+        <Input type="text" className="mono h-7 text-xs" value={list.labelPath} placeholder="$.name" aria-label={`Shown when choosing in ${list.name}`} spellCheck={false} onChange={(e) => patch({ labelPath: e.target.value })} />
+      </Label>
       {(node.children.length > 0 || node.suggestions.length > 0) && (
         <div className="list-inner">
           {node.children.length > 0 && (
@@ -110,12 +114,12 @@ function ListItem({ tool, call, node, onChange, onAdd }: { tool: Tool; call: Too
             </ul>
           )}
           {node.suggestions.length > 0 && (
-            <div className="list-found">
-              <span className="muted small">Inside each {list.name.toLowerCase()} item:</span>
+            <div className="list-found flex flex-wrap items-center gap-1.5">
+              <span className="muted small text-muted-foreground">Inside each {list.name.toLowerCase()} item:</span>
               {node.suggestions.map((f) => (
-                <button key={f.path} type="button" className="link-btn small" onClick={() => onAdd(f, list.id)}>
+                <Button key={f.path} type="button" variant="link" size="xs" className="link-btn small" onClick={() => onAdd(f, list.id)}>
                   + {f.name}
-                </button>
+                </Button>
               ))}
             </div>
           )}

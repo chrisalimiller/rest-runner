@@ -6,6 +6,7 @@
 
 .env-unused .env-switch {
   border-style: dashed;
+  border-color: color-mix(in srgb, var(--border) 72%, transparent);
 }
 
 .env-unused .env-picker-btn {

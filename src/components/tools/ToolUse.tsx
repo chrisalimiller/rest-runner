@@ -7,10 +7,27 @@ import type { SessionState } from "../../lib/tools/session";
 import { REFRESH_SECONDS, type Tool, type ToolProblem, type ToolRefresh } from "../../lib/tools/types";
 import { inputsSummary, progressCounts } from "../../lib/tools/view";
 import { guardFor, type Environment } from "../../lib/environments";
+import { Copy, Download, MoreHorizontal, RefreshCw } from "lucide-react";
+import { Fragment } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import type { MenuItem } from "../shell/OverflowMenu";
 import { useKeptScroll } from "../useKeptScroll";
 import { Ago } from "./Ago";
 import { ToolBoard, type BoardActions } from "./ToolBlocks";
 import { InputControl } from "./InputControl";
+
+const REFRESH_OFF = "__off__";
 
 interface Props {
   tool: Tool;
@@ -32,6 +49,8 @@ interface Props {
   onSaveHtml: () => void;
   onEdit?: () => void;
   editBtnRef?: React.RefObject<HTMLButtonElement | null>;
+  recentLookups?: React.ReactNode;
+  menuItems?: MenuItem[];
   headerExtra?: React.ReactNode;
   actions: Omit<BoardActions, "onRunKey">;
 }
@@ -47,7 +66,7 @@ export function mayTakeFocus(active: { tagName: string; isContentEditable?: bool
 }
 
 /** Use mode: the inputs and a Look up button in one header row, then the blocks. Nothing is sent until Look up (or Enter) is pressed. */
-export function ToolUse({ tool, state, findRequest, environment, locked = false, blocked, environmentBar, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, onEdit, editBtnRef, headerExtra, actions }: Props) {
+export function ToolUse({ tool, state, findRequest, environment, locked = false, blocked, environmentBar, problems, active = true, refreshPaused = null, onRefreshChange, onLookup, onStop, onCopyAll, onSaveHtml, onEdit, editBtnRef, recentLookups, menuItems, headerExtra, actions }: Props) {
   // Inputs live in the header row beside Look up; Input blocks would only repeat them, so the board leaves them out.
   const boardTool = useMemo(() => (tool.blocks.some((b) => b.type === "input") ? { ...tool, blocks: tool.blocks.filter((b) => b.type !== "input") } : tool), [tool]);
   const onlyInputs = tool.blocks.length > 0 && boardTool.blocks.length === 0;
@@ -85,33 +104,99 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
           </div>
           <div className="tool-head-actions">
             {onEdit && (
-              <button ref={editBtnRef} type="button" className="secondary" onClick={onEdit}>
+              <Button
+                ref={editBtnRef}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onEdit}
+              >
                 Edit
-              </button>
+              </Button>
             )}
-            <label className="tool-refresh" title="Look up again by itself while this tool is on screen. Action buttons never run by themselves.">
-              <span className="muted">Refresh</span>
-              <select value={tool.refresh?.everySeconds ?? ""} onChange={(e) => onRefreshChange(refreshFromValue(e.target.value))} aria-label="Refresh">
-                <option value="">{refreshLabel(undefined)}</option>
-                {REFRESH_SECONDS.map((n) => (
-                  <option key={n} value={n}>
-                    {refreshLabel(n)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="tool-refresh flex items-center gap-1" title="Look up again by itself while this tool is on screen. Action buttons never run by themselves.">
+              <RefreshCw className="size-3 text-muted-foreground" aria-hidden="true" />
+              <Label className="sr-only">Refresh</Label>
+              <Select
+                value={tool.refresh?.everySeconds !== undefined ? String(tool.refresh.everySeconds) : REFRESH_OFF}
+                onValueChange={(v) => onRefreshChange(refreshFromValue(v === REFRESH_OFF ? "" : v))}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="h-7 w-auto min-w-[4.5rem] border-transparent bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-foreground"
+                  aria-label="Refresh"
+                >
+                  <SelectValue>{refreshLabel(tool.refresh?.everySeconds)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={REFRESH_OFF}>{refreshLabel(undefined)}</SelectItem>
+                  {REFRESH_SECONDS.map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      {refreshLabel(n)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {state.running && (
-              <button type="button" className="send cancel" onClick={onStop}>
+              <Button type="button" variant="destructive" size="sm" className="send cancel" onClick={onStop}>
                 Stop
-              </button>
+              </Button>
             )}
-            <button type="button" className="secondary" onClick={onCopyAll} disabled={!hasAny || state.running}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onCopyAll}
+              disabled={!hasAny || state.running}
+            >
               Copy all
-            </button>
-            <button type="button" className="secondary" onClick={onSaveHtml} disabled={!hasAny || state.running} title="Save these answers as a web page to send to someone. Secret values are masked.">
-              Save as HTML
-            </button>
+            </Button>
+            {recentLookups}
             {headerExtra}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="overflow-btn"
+                  aria-label="Tool actions"
+                  title="More actions"
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[200px]">
+                <DropdownMenuItem disabled={!hasAny || state.running} onSelect={onCopyAll}>
+                  <Copy className="size-3.5" />
+                  Copy all answers
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!hasAny || state.running} onSelect={onSaveHtml}>
+                  <Download className="size-3.5" />
+                  Save as HTML
+                </DropdownMenuItem>
+                {menuItems && menuItems.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    {menuItems.map((item) => (
+                      <Fragment key={item.label}>
+                        {item.separated && <DropdownMenuSeparator />}
+                        <DropdownMenuItem
+                          variant={item.danger ? "destructive" : "default"}
+                          disabled={item.disabled}
+                          title={item.title}
+                          onSelect={item.onSelect}
+                        >
+                          {item.icon}
+                          {item.label}
+                        </DropdownMenuItem>
+                      </Fragment>
+                    ))}
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
         {environmentBar}
@@ -127,15 +212,17 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
           {tool.inputs.map((i) => (
             <InputControl key={i.name} input={i} value={state.inputs[i.name] ?? ""} onChange={(v) => actions.onInput(i.name, v)} onEnter={onLookup} choices={inputChoices(i, state.results)} />
           ))}
-          <button
+          <Button
             type="submit"
-            className={`send tool-lookup ${guard || blocked ? "guarded" : ""}`}
+            variant={guard || blocked ? "guarded" : "primary"}
+            size="lg"
+            className={cn("send tool-lookup px-4", (guard || blocked) && "guarded")}
             style={guard || blocked ? ({ "--guard": blocked ? "var(--danger)" : guard!.cssColor } as React.CSSProperties) : undefined}
             disabled={state.running || errors.length > 0 || !!blocked}
             title={blocked ?? (errors[0]?.message ?? "Send this tool's requests and fill in the blocks")}
           >
             {state.running || blocked || (!guard && !locked) ? "Look up" : environment ? `Look up on ${environment.name || "(unnamed)"}` : "Look up with no environment"}
-          </button>
+          </Button>
           <div className={`tool-status ${state.viewing ? "saved" : ""}`} role="status" >
             {state.viewing && (
               <span className="tool-viewing" title={viewingText}>
@@ -173,14 +260,14 @@ export function ToolUse({ tool, state, findRequest, environment, locked = false,
           </p>
         )}
         {state.error && (
-          <p className="tool-error tone-bad" role="alert">
-            {state.error}
-          </p>
+          <Alert variant="destructive" className="tool-error py-2 text-xs">
+            <span className="tone-bad col-span-2">{state.error}</span>
+          </Alert>
         )}
         {errors.length > 0 && !state.error && (
-          <p className="tool-error tone-bad" role="alert">
-            {errors[0].message}
-          </p>
+          <Alert variant="destructive" className="tool-error py-2 text-xs">
+            <span className="tone-bad col-span-2">{errors[0].message}</span>
+          </Alert>
         )}
       </div>
       <div className="tool-scroll" ref={scrollRef}>

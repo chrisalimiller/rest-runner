@@ -17,10 +17,7 @@ import { setupWindowChrome } from "./lib/windowChrome";
 import "./assets/fonts/red-hat-text/red-hat-text.css";
 import "./assets/fonts/red-hat-display/red-hat-display.css";
 import "./assets/fonts/jetbrains-mono/jetbrains-mono.css";
-import "./styles.css";
-import "./components/testing/testing.css";
-import "./layout.css";
-import "./motion.css";
+import "./shadcn.css";
 
 installStorageRedaction();
 installAutocorrectOff();

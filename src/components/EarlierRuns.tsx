@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { Check, Clock, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { whenLabel } from "../lib/earlierSends";
 import { flowEndLabel } from "../lib/flows/flowReport";
 import type { FlowRunSummary } from "../lib/flows/types";
@@ -6,8 +10,6 @@ import { formatDateTime } from "../lib/format";
 import { listListings, onRunsRemoved } from "../lib/runs/runStore";
 import { onRunSaved } from "../lib/runs/registry";
 import { sourceLabel, type TestRunSummary } from "../lib/testing/testRun";
-import { CheckIcon, ClockIcon, CrossIcon } from "./shell/Icons";
-import { usePopover } from "./usePopover";
 
 interface Count {
   text: string;
@@ -51,7 +53,7 @@ interface Props {
 
 /** The saved runs of one suite or flow. Each opens its report in the item's tab. */
 export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
-  const { open, close, box, place, button } = usePopover();
+  const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -72,44 +74,53 @@ export function EarlierRuns({ kind, itemId, hidden, onOpen }: Props) {
   }, [open, kind, itemId]);
   const shown = rows?.filter((r) => !hidden.has(r.id)) ?? [];
   return (
-    <div className="popover-host" ref={box}>
-      <button type="button" className="link-btn small" {...button}>
-        Earlier runs
-      </button>
-      {open && rows !== null && (
-        <div className="popover-panel" role="dialog" aria-label="Earlier runs" style={place}>
-          {shown.length === 0 && <p className="muted small nav-empty">No saved runs yet.</p>}
-          <div className="popover-rows">
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="link" size="xs" className="link-btn small">
+          Earlier runs
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="popover-panel w-72 p-1.5" aria-label="Earlier runs">
+        {rows === null ? (
+          <p className="muted small nav-empty px-2 py-2">Loading…</p>
+        ) : shown.length === 0 ? (
+          <p className="muted small nav-empty px-2 py-2">No saved runs yet.</p>
+        ) : (
+          <div className="popover-rows flex flex-col gap-0.5">
             {shown.map((r) => (
-              <button
+              <Button
                 key={r.id}
-                className="nav-row run-row"
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="nav-row run-row flex h-auto w-full cursor-pointer items-center justify-between gap-2 rounded-[4px] px-2 py-1.5 text-left text-xs font-normal transition-colors hover:bg-accent"
                 onClick={() => {
-                  close();
+                  setOpen(false);
                   onOpen(r.id);
                 }}
                 title={[formatDateTime(r.startedAt), r.from].filter(Boolean).join("\n")}
               >
-                <span className="nav-row-name">
+                <span className="nav-row-name flex items-center gap-1 truncate text-foreground">
                   {whenLabel(r.startedAt)}
-                  {r.from && (
-                    <>
-                      {" "}
-                      <ClockIcon size={11} label={r.from} />
-                    </>
-                  )}
+                  {r.from && <Clock className="size-3 text-muted-foreground" aria-label={r.from} />}
                 </span>
-                {r.counts.map((c) => (
-                  <span key={c.tone} className={`run-count tone-${c.tone}`}>
-                    {c.tone === "bad" ? <CrossIcon size={10} /> : c.tone === "ok" ? <CheckIcon size={11} /> : null}
-                    {c.text}
-                  </span>
-                ))}
-              </button>
+                <span className="flex shrink-0 items-center gap-1">
+                  {r.counts.map((c) => (
+                    <Badge
+                      key={c.tone}
+                      variant={c.tone === "bad" ? "destructive" : c.tone === "ok" ? "success" : "secondary"}
+                      className={`run-count tone-${c.tone} px-1.5 py-0 text-[10px]`}
+                    >
+                      {c.tone === "bad" ? <X className="size-2.5" /> : c.tone === "ok" ? <Check className="size-2.5" /> : null}
+                      {c.text}
+                    </Badge>
+                  ))}
+                </span>
+              </Button>
             ))}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }

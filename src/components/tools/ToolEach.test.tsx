@@ -34,7 +34,8 @@ describe("a table with a column from a per-item call", () => {
   it("shows each item's value, Running while it is out, and the failed item's status with a Retry", () => {
     const w: CallResult = { callId: "w", name: "W", state: "done", eachTotal: 3, each: [ok(0, "2027-05"), { index: 1, key: "d1", state: "done", status: 503 }, { index: 2, state: "pending" }] };
     const html = card("t", stateOf(w), { onRetryItem: vi.fn() });
-    expect(html).toContain('class="tool-th-sort">Warranty ends<');
+    expect(html).toContain("tool-th-sort");
+    expect(html).toContain("Warranty ends");
     expect(html).toContain("2027-05");
     expect(html).toContain("HTTP 503");
     expect(html).toContain("Running");

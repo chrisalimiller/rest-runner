@@ -63,7 +63,8 @@ describe("PaginateEditor (the Pages setting of a call)", () => {
   it("is off by default, with just the switch", () => {
     const html = render(call);
     expect(html).toContain("Fetch every page");
-    expect(html).not.toContain("checked");
+    expect(html).toContain('aria-checked="false"');
+    expect(html).toContain('data-state="unchecked"');
     expect(html).not.toContain("The next page is asked for with");
   });
 

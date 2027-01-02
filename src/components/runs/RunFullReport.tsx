@@ -1,4 +1,10 @@
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import type { Environment } from "../../lib/environments";
 import { formatDateTime, statusClass } from "../../lib/format";
 import type { RunEntry } from "../../lib/run";
@@ -10,7 +16,6 @@ import { BodyView } from "../BodyView";
 import { CallDetail } from "../CallDetail";
 import { FlowRunReport } from "../flows/FlowRunReport";
 import { RunExplorer } from "../RunExplorer";
-import { ArrowLeftIcon } from "../shell/Icons";
 import { TestRunExplorer } from "../testing/TestRunExplorer";
 
 interface Props {
@@ -109,9 +114,9 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
       return (
         <section className="runs-subview runs-send-detail" aria-label="Send details">
           <div>
-            <button ref={backRef} type="button" className="link-btn" onClick={onBack}>
-              <ArrowLeftIcon label="←" /> Back to runs
-            </button>
+            <Button ref={backRef} type="button" variant="ghost" size="sm" className="-ml-2 mb-1 h-7 text-muted-foreground hover:text-foreground" onClick={onBack}>
+              <ArrowLeft className="size-3.5" /> Back to runs
+            </Button>
             <h2>{mask(entry.def.name || "Untitled request")}</h2>
             <p className="muted small">
               {formatDateTime(entry.sentAt)} · {entry.method} <span className="mono">{mask(entry.url)}</span>
@@ -128,9 +133,9 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
       return (
         <section className="runs-subview runs-send-detail" aria-label="Lookup details">
           <div>
-            <button ref={backRef} type="button" className="link-btn" onClick={onBack}>
-              <ArrowLeftIcon label="←" /> Back to runs
-            </button>
+            <Button ref={backRef} type="button" variant="ghost" size="sm" className="-ml-2 mb-1 h-7 text-muted-foreground hover:text-foreground" onClick={onBack}>
+              <ArrowLeft className="size-3.5" /> Back to runs
+            </Button>
             <h2>{mask(record.toolName)}</h2>
             <p className="muted small">
               {formatDateTime(record.startedAt)}
@@ -141,28 +146,37 @@ export function RunFullReport({ saved, currentEnvironment, onBack, onDelete, onO
             </p>
           </div>
           <div className="runs-lookup-calls">
-            {record.results.map((call) => (
-              <article key={call.callId} className="runs-lookup-call-card">
-                <div className="runs-lookup-call-head">
-                  <strong>{call.name}</strong>
-                  {call.status !== undefined && <span className={`status ${statusClass(call.status)}`}>{call.status}</span>}
-                  {call.state === "network-error" && <span className="status bad">No response</span>}
-                  {call.state === "skipped" && <span className="muted small">Skipped</span>}
-                  {call.durationMs !== undefined && <span className="muted small mono">{call.durationMs} ms</span>}
-                </div>
-                {call.request && (
-                  <p className="mono small" style={{ margin: 0 }}>
-                    {call.request.method} {mask(call.request.url)}
-                  </p>
-                )}
-                {call.error && (
-                  <div className="error-box">
-                    <pre>{mask(call.error)}</pre>
+            {record.results.map((call) => {
+              const cls = call.status !== undefined ? statusClass(call.status) : "";
+              return (
+                <Card key={call.callId} className="runs-lookup-call-card gap-2 border-border bg-card p-3 shadow-none">
+                  <div className="runs-lookup-call-head">
+                    <strong>{call.name}</strong>
+                    {call.status !== undefined && (
+                      <Badge variant={cls === "ok" ? "success" : cls === "warn" ? "warning" : "destructive"} className={cn("rounded-sm px-1.5 py-0 font-mono text-[11px] status", cls)}>
+                        {call.status}
+                      </Badge>
+                    )}
+                    {call.state === "network-error" && <Badge variant="destructive" className="rounded-sm px-1.5 py-0 text-[11px]">No response</Badge>}
+                    {call.state === "skipped" && <Badge variant="outline" className="rounded-sm px-1.5 py-0 text-[11px]">Skipped</Badge>}
+                    {call.durationMs !== undefined && <span className="muted small mono">{call.durationMs} ms</span>}
                   </div>
-                )}
-                {call.response && <BodyView body={mask(call.response.body)} />}
-              </article>
-            ))}
+                  {call.request && (
+                    <p className="mono small" style={{ margin: 0 }}>
+                      {call.request.method} {mask(call.request.url)}
+                    </p>
+                  )}
+                  {call.error && (
+                    <Alert variant="destructive" className="py-2">
+                      <AlertDescription>
+                        <pre className="m-0 font-mono text-xs whitespace-pre-wrap">{mask(call.error)}</pre>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {call.response && <BodyView body={mask(call.response.body)} />}
+                </Card>
+              );
+            })}
           </div>
         </section>
       );

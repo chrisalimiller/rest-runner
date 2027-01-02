@@ -12,8 +12,18 @@ const tool = (inputs: ToolInput[], derived?: Tool["derived"]): Tool => ({ ...new
 
 describe("ToolSettingsDialog inputs", () => {
   it("offers every kind in the Type menu", () => {
-    const html = dialog(tool([{ name: "a", label: "A", kind: "text" }]));
-    for (const label of ["Text", "Dropdown", "Number", "Date", "Date range", "Switch (on or off)", "Dropdown from a request"]) expect(html).toContain(`>${label}</option>`);
+    const cases: [ToolInput, string][] = [
+      [{ name: "a", label: "A", kind: "text" }, "Text"],
+      [{ name: "d", label: "D", kind: "dropdown", options: [] }, "Dropdown"],
+      [{ name: "n", label: "N", kind: "number" }, "Number"],
+      [{ name: "dt", label: "DT", kind: "date" }, "Date"],
+      [{ name: "dr", label: "DR", kind: "date-range" }, "Date range"],
+      [{ name: "t", label: "T", kind: "toggle" }, "Switch (on or off)"],
+      [{ name: "s", label: "S", kind: "select-from-call", source: { callId: "", listPath: "", labelPath: "", valuePath: "" } }, "Dropdown from a request"],
+    ];
+    for (const [input, label] of cases) {
+      expect(dialog(tool([input]))).toContain(`data-slot="select-value" style="pointer-events:none">${label}</span>`);
+    }
   });
 
   it("shows the settings of the kind", () => {
@@ -28,7 +38,7 @@ describe("ToolSettingsDialog inputs", () => {
     expect(toggle).toContain('value="yes"');
     const pick = dialog(tool([{ name: "s", label: "S", kind: "select-from-call", source: { callId: "c1", listPath: "$.items", labelPath: "name", valuePath: "id" } }]));
     expect(pick).toContain("Request that gives the choices");
-    expect(pick).toMatch(/<option value="c1" selected[^>]*>Accounts</);
+    expect(pick).toMatch(/Request that gives the choices[\s\S]*data-slot="select-value"[^>]*>Accounts</);
     expect(pick).toContain('value="$.items"');
     expect(dialog(tool([{ name: "d", label: "D", kind: "dropdown", options: ["x", "y"] }]))).toContain("Choices, one per line");
   });

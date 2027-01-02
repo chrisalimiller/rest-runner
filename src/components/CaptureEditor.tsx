@@ -1,4 +1,8 @@
 import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cellDisplay, checkCaptureLabel, checkCapturePath, compileCaptureRules, evaluateCaptures, MAX_CAPTURE_LABEL, MAX_CAPTURE_RULES, newCaptureRule, type CaptureRule } from "../lib/capture";
 import { JsonTree } from "./tools/JsonTree";
 import "./captureEditor.css";
@@ -61,46 +65,52 @@ export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, 
         const pathProblem = r.label !== "" || r.path !== "" ? checkCapturePath(r.path) : null;
         const sourceMissing = sources !== undefined && !sources.some((s) => s.id === r.sourceNodeId);
         return (
-          <div key={r.id} className="capture-rule">
+          <div key={r.id} className="capture-rule rounded-md border border-border bg-card/60 p-2.5">
             <div className="capture-fields">
-              <label className="capture-field">
-                <span className="muted small">Column name</span>
-                <input value={r.label} maxLength={MAX_CAPTURE_LABEL} placeholder="Account status" disabled={disabled} aria-invalid={!!labelProblem} onChange={(e) => set(r.id, { label: e.target.value })} />
-              </label>
+              <div className="capture-field">
+                <Label className="muted small text-xs text-muted-foreground">Column name</Label>
+                <Input value={r.label} maxLength={MAX_CAPTURE_LABEL} placeholder="Account status" disabled={disabled} aria-invalid={!!labelProblem} onChange={(e) => set(r.id, { label: e.target.value })} />
+              </div>
               {sources && (
-                <label className="capture-field">
-                  <span className="muted small">From step</span>
-                  <select value={sourceMissing ? "" : r.sourceNodeId} disabled={disabled} aria-invalid={sourceMissing} onChange={(e) => {
-                    if (picking === r.id) {
-                      sampleRequest.current++;
-                      setPicking(null);
-                    }
-                    set(r.id, { sourceNodeId: e.target.value });
-                  }}>
-                    <option value="" disabled>
-                      Pick a Run request step
-                    </option>
-                    {sources.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="capture-field">
+                  <Label className="muted small text-xs text-muted-foreground">From step</Label>
+                  <Select
+                    value={sourceMissing ? undefined : r.sourceNodeId}
+                    disabled={disabled}
+                    onValueChange={(value) => {
+                      if (picking === r.id) {
+                        sampleRequest.current++;
+                        setPicking(null);
+                      }
+                      set(r.id, { sourceNodeId: value });
+                    }}
+                  >
+                    <SelectTrigger aria-invalid={sourceMissing}>
+                      <SelectValue placeholder="Pick a Run request step" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sources.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               )}
-              <label className="capture-field capture-path">
-                <span className="muted small">Response path</span>
-                <input value={r.path} placeholder="$.data.account.status" spellCheck={false} disabled={disabled} aria-invalid={!!pathProblem} onChange={(e) => set(r.id, { path: e.target.value })} />
-              </label>
+              <div className="capture-field capture-path">
+                <Label className="muted small text-xs text-muted-foreground">Response path</Label>
+                <Input value={r.path} placeholder="$.data.account.status" spellCheck={false} disabled={disabled} aria-invalid={!!pathProblem} onChange={(e) => set(r.id, { path: e.target.value })} className="font-mono text-xs" />
+              </div>
               <div className="capture-actions">
                 {loadSample && (
-                  <button type="button" className="secondary" disabled={disabled || sourceMissing} aria-expanded={picking === r.id} onClick={() => void togglePick(r)}>
+                  <Button type="button" variant="secondary" size="sm" disabled={disabled || sourceMissing} aria-expanded={picking === r.id} onClick={() => void togglePick(r)}>
                     Pick from sample
-                  </button>
+                  </Button>
                 )}
-                <button type="button" className="secondary" disabled={disabled} onClick={() => onChange(rules.filter((x) => x.id !== r.id))} aria-label={`Remove column ${r.label || i + 1}`}>
+                <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onChange(rules.filter((x) => x.id !== r.id))} aria-label={`Remove column ${r.label || i + 1}`}>
                   Remove
-                </button>
+                </Button>
               </div>
             </div>
             {(labelProblem || pathProblem || sourceMissing) && (
@@ -124,9 +134,9 @@ export function CaptureEditor({ rules, onChange, disabled, sources, loadSample, 
           </div>
         );
       })}
-      <button type="button" className="secondary rule-add" disabled={disabled || rules.length >= MAX_CAPTURE_RULES} onClick={() => onChange([...rules, newCaptureRule(sources?.[0]?.id)])}>
+      <Button type="button" variant="secondary" size="sm" className="rule-add" disabled={disabled || rules.length >= MAX_CAPTURE_RULES} onClick={() => onChange([...rules, newCaptureRule(sources?.[0]?.id)])}>
         {rules.length >= MAX_CAPTURE_RULES ? `At most ${MAX_CAPTURE_RULES} columns` : "Add column"}
-      </button>
+      </Button>
     </div>
   );
 }

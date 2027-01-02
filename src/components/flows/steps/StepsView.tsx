@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { checkCsvFile, parseCsv } from "../../../lib/csv";
 import { newNode } from "../../../lib/flows/flows";
 import { EMPTY_STEPS_DRAFT, findFlow, flowViews, setPromptFieldsSilent, type StepsInlineDraft } from "../../../lib/flows/flowView";
@@ -439,13 +442,15 @@ export function StepsView({
           <span>{title}</span>
           {extraNote && <span className="step-side-note">{extraNote}</span>}
           {swapNodeId && !effectiveLocked && (
-            <button
+            <Button
               type="button"
-              className="link-btn small"
+              variant="link"
+              size="xs"
+              className="link-btn small h-auto p-0"
               onClick={() => applyEdit({ kind: "swap-sides", nodeId: swapNodeId })}
             >
               Swap sides
-            </button>
+            </Button>
           )}
         </div>
 
@@ -455,9 +460,11 @@ export function StepsView({
           <div className="step-side-end">
             {endText && <span>{endText}</span>}
             {terminalTarget && !effectiveLocked && (
-              <button
+              <Button
                 type="button"
-                className="link-btn small"
+                variant="link"
+                size="xs"
+                className="link-btn small h-auto p-0"
                 onClick={() =>
                   applyEdit({
                     kind: "change-side",
@@ -470,20 +477,22 @@ export function StepsView({
                 {inLoop
                   ? list.then === "loop-back" ? "Skip row instead" : "Continue to next row instead"
                   : list.then === "continue" ? "End the path here instead" : "Go on to the next step instead"}
-              </button>
+              </Button>
             )}
           </div>
         )}
 
         {renderInlineComposerIfOpen(sideTail.place)}
         {!effectiveLocked && (!stepsDraft.openComposer || stepsDraft.openComposer.key !== placeKey(sideTail.place)) && (
-          <button
+          <Button
             type="button"
-            className="step-side-add"
+            variant="ghost"
+            size="xs"
+            className="step-side-add h-auto font-normal"
             onClick={() => openInlineComposer(sideTail.place, `Add step in "${title}"`, sideTail.afterNodeId)}
           >
             + Add step
-          </button>
+          </Button>
         )}
       </section>
     );
@@ -552,9 +561,10 @@ export function StepsView({
               }}
             >
               <div className="step-inline-editor-row">
-                <label className="step-inline-field">
+                <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
                   <span>CSV name</span>
-                  <input
+                  <Input
+                    className="h-7 text-xs"
                     value={wrapCsvFields.name ?? "rows.csv"}
                     onChange={(e) => {
                       const next = { ...wrapCsvFields, name: e.target.value };
@@ -563,10 +573,10 @@ export function StepsView({
                       setPromptFieldsSilent(flowId, next, null);
                     }}
                   />
-                </label>
-                <button type="button" className="secondary" onClick={() => wrapFileRef.current?.click()}>
+                </Label>
+                <Button type="button" variant="secondary" size="sm" onClick={() => wrapFileRef.current?.click()}>
                   Load CSV file...
-                </button>
+                </Button>
                 <input
                   ref={wrapFileRef}
                   type="file"
@@ -584,7 +594,7 @@ export function StepsView({
                   }}
                 />
               </div>
-              <label className="step-inline-field">
+              <Label className="step-inline-field flex-col items-stretch gap-1 font-normal">
                 <span>CSV rows (first line is headers)</span>
                 <CsvTextBox
                   value={wrapCsvFields.text ?? ""}
@@ -597,15 +607,15 @@ export function StepsView({
                     setPromptFieldsSilent(flowId, next, null);
                   }}
                 />
-              </label>
+              </Label>
               {wrapCsvError && <p className="step-inline-error" role="status">{wrapCsvError}</p>}
-              <div className="step-inline-actions">
-                <button type="button" className="secondary" onClick={() => { setDraft({ prompt: null }); focusStepRow(block.nodeId); }}>
+              <div className="step-inline-actions flex items-center gap-1.5">
+                <Button type="button" variant="secondary" size="sm" onClick={() => { setDraft({ prompt: null }); focusStepRow(block.nodeId); }}>
                   Cancel
-                </button>
-                <button type="button" className="secondary" onClick={commitWrapLoop}>
+                </Button>
+                <Button type="button" size="sm" onClick={commitWrapLoop}>
                   Wrap in Loop
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -699,21 +709,23 @@ export function StepsView({
                   {branch.blocks.length > 0 && renderList(branch, { kind: "side", nodeId: block.nodeId, output: "branches" }, depth + 1, inLoop, loopNodeId)}
                   {branch.blocks.length > 0 && renderInlineComposerIfOpen(branchTail.place)}
                   {branch.blocks.length > 0 && !effectiveLocked && (!stepsDraft.openComposer || stepsDraft.openComposer.key !== placeKey(branchTail.place)) && (
-                    <button
+                    <Button
                       type="button"
-                      className="step-side-add"
+                      variant="ghost"
+                      size="xs"
+                      className="step-side-add h-auto font-normal"
                       onClick={() => openInlineComposer(branchTail.place, `Add step in ${branchTitle}`, branchTail.afterNodeId)}
                     >
                       + Add step
-                    </button>
+                    </Button>
                   )}
                 </section>
               );
             })}
             {!effectiveLocked && (
-              <button type="button" className="step-side-add" onClick={() => handleAddBranch(block.nodeId)}>
+              <Button type="button" variant="ghost" size="xs" className="step-side-add h-auto font-normal" onClick={() => handleAddBranch(block.nodeId)}>
                 + Add branch
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -797,14 +809,16 @@ export function StepsView({
             {renderInlineComposerIfOpen(afterPlace)}
             {!effectiveLocked && (!stepsDraft.openComposer || stepsDraft.openComposer.key !== placeKey(afterPlace)) && (
               <div className="step-insert-gap">
-                <button
+                <Button
                   type="button"
-                  className="step-insert-btn"
+                  variant="ghost"
+                  size="xs"
+                  className="step-insert-btn h-auto font-normal"
                   aria-label={`Insert step after step ${stepNum}`}
                   onClick={() => openInlineComposer(afterPlace, `Insert step after step ${stepNum}`, block.nodeId)}
                 >
                   + Insert step
-                </button>
+                </Button>
               </div>
             )}
           </>
@@ -832,25 +846,29 @@ export function StepsView({
               <div className="step-head-line">
                 <div className="step-sentence">
                   <span className="step-words">Start when I press</span>
-                  <button
+                  <Button
                     type="button"
-                    className="step-chip"
+                    variant="outline"
+                    size="xs"
+                    className="step-chip h-auto font-medium text-foreground"
                     disabled={effectiveLocked || !canRun}
                     onClick={onRun}
                     title={canRun ? "Run the flow" : "Fix flow errors first"}
                   >
                     Run
-                  </button>
+                  </Button>
                   {!effectiveLocked && (
                     <>
                       <span className="step-words">or</span>
-                      <button
+                      <Button
                         type="button"
-                        className="link-btn"
+                        variant="link"
+                        size="xs"
+                        className="link-btn h-auto p-0"
                         onClick={() => applyEdit({ kind: "schedule", node: newNode("schedule", { x: 0, y: 0 }, environmentId) as ScheduleNode })}
                       >
                         add a schedule
-                      </button>
+                      </Button>
                     </>
                   )}
                 </div>
@@ -871,10 +889,12 @@ export function StepsView({
                   <div className="step-sentence">
                     {text.map((part, pi) =>
                       part.kind === "chip" ? (
-                        <button
+                        <Button
                           key={pi}
                           type="button"
-                          className="step-chip"
+                          variant="outline"
+                          size="xs"
+                          className="step-chip h-auto font-medium text-foreground"
                           disabled={effectiveLocked}
                           onClick={() => {
                             onSelect(sched.id);
@@ -882,7 +902,7 @@ export function StepsView({
                           }}
                         >
                           {part.text}
-                        </button>
+                        </Button>
                       ) : (
                         <span key={pi} className="step-words">{part.text}</span>
                       ),

@@ -5,7 +5,14 @@ import { AGGREGATE_LABELS, OP_LABELS, TRANSFORM_KINDS, TRANSFORM_LABELS, changeA
 import { inputRefs, isInputRef } from "../../lib/tools/inputs";
 import { countAfter, traceTransforms, type StepTrace } from "../../lib/tools/transforms";
 import { AGGREGATE_FNS, TRANSFORM_OPS, type Aggregate, type AggregateFn, type ItemRule, type ListItemChoice, type ListRef, type PlaceholderMapping, type Tool, type Transform, type TransformOp, type Where } from "../../lib/tools/types";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowDownIcon, TrashIcon } from "../shell/Icons";
+
+const NONE_VALUE = "__none__";
 
 /**
  * The controls that say which item of a list a value comes from, shared by the Calls column (a list's own rule)
@@ -42,49 +49,75 @@ export function ValueSourceEditor({ ctx, value, onChange, label, depth = 0 }: { 
   const srcLists = srcCall && !srcCall.pickRow ? (srcCall.lists ?? []) : [];
   return (
     <span className="lc-value">
-      <select value={kind} aria-label={`${label}: where it comes from`} onChange={(e) => setKind(e.target.value as SourceKind)}>
-        {(Object.keys(SOURCE_LABELS) as SourceKind[]).map((k) => (
-          <option key={k} value={k} disabled={k === "input" && inputRefs(tool).length === 0}>
-            {SOURCE_LABELS[k]}
-          </option>
-        ))}
-      </select>
-      {kind === "input" && (
-        <select value={value.input ?? ""} aria-label={`${label}: input`} onChange={(e) => onChange({ input: e.target.value })}>
-          {!isInputRef(tool, value.input ?? "") && <option value={value.input}>{value.input || "(choose an input)"}</option>}
-          {inputRefs(tool).map((r) => (
-            <option key={r.ref} value={r.ref}>
-              {r.label}
-            </option>
+      <Select value={kind} onValueChange={(v) => setKind(v as SourceKind)}>
+        <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${label}: where it comes from`}>
+          <SelectValue>{SOURCE_LABELS[kind]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(SOURCE_LABELS) as SourceKind[]).map((k) => (
+            <SelectItem key={k} value={k} disabled={k === "input" && inputRefs(tool).length === 0}>
+              {SOURCE_LABELS[k]}
+            </SelectItem>
           ))}
-        </select>
+        </SelectContent>
+      </Select>
+      {kind === "input" && (
+        <Select value={value.input || NONE_VALUE} onValueChange={(v) => onChange({ input: v === NONE_VALUE ? "" : v })}>
+          <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${label}: input`}>
+            <SelectValue>{inputRefs(tool).find((r) => r.ref === value.input)?.label ?? (value.input || "(choose an input)")}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {!isInputRef(tool, value.input ?? "") && <SelectItem value={value.input || NONE_VALUE}>{value.input || "(choose an input)"}</SelectItem>}
+            {inputRefs(tool).map((r) => (
+              <SelectItem key={r.ref} value={r.ref}>
+                {r.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
-      {kind === "fixed" && <input type="text" value={value.fixed ?? ""} aria-label={`${label}: text`} placeholder="Text to compare with" spellCheck={false} onChange={(e) => onChange({ fixed: e.target.value })} />}
+      {kind === "fixed" && <Input type="text" className="h-7 px-2 text-xs" value={value.fixed ?? ""} aria-label={`${label}: text`} placeholder="Text to compare with" spellCheck={false} onChange={(e) => onChange({ fixed: e.target.value })} />}
       {kind === "call" && value.call && (
         <>
-          <select value={value.call.callId} aria-label={`${label}: request`} onChange={(e) => onChange({ call: { callId: e.target.value, path: value.call!.path } })}>
-            {!srcCall && <option value={value.call.callId}>(a removed request)</option>}
-            {tool.calls.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          {srcLists.length > 0 && (
-            <select
-              value={value.call.list?.listId ?? ""}
-              aria-label={`${label}: list`}
-              onChange={(e) => onChange({ call: { callId: value.call!.callId, path: value.call!.path, ...(e.target.value ? { list: { listId: e.target.value, item: { kind: "ask" } as ItemRule } } : {}) } })}
-            >
-              <option value="">Whole response</option>
-              {srcLists.map((l) => (
-                <option key={l.id} value={l.id}>
-                  List: {l.name}
-                </option>
+          <Select value={value.call.callId} onValueChange={(v) => onChange({ call: { callId: v, path: value.call!.path } })}>
+            <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${label}: request`}>
+              <SelectValue>{srcCall?.name ?? "(a removed request)"}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {!srcCall && <SelectItem value={value.call.callId}>(a removed request)</SelectItem>}
+              {tool.calls.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
               ))}
-            </select>
+            </SelectContent>
+          </Select>
+          {srcLists.length > 0 && (
+            <Select
+              value={value.call.list?.listId || NONE_VALUE}
+              onValueChange={(v) => {
+                const listId = v === NONE_VALUE ? "" : v;
+                onChange({ call: { callId: value.call!.callId, path: value.call!.path, ...(listId ? { list: { listId, item: { kind: "ask" } as ItemRule } } : {}) } });
+              }}
+            >
+              <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${label}: list`}>
+                <SelectValue>
+                  {value.call.list?.listId
+                    ? `List: ${srcLists.find((l) => l.id === value.call!.list!.listId)?.name ?? value.call.list.listId}`
+                    : "Whole response"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_VALUE}>Whole response</SelectItem>
+                {srcLists.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    List: {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-          <input type="text" className="mono" value={value.call.path} aria-label={`${label}: field`} placeholder="$.id" spellCheck={false} onChange={(e) => onChange({ call: { ...value.call!, path: e.target.value } })} />
+          <Input type="text" className="mono h-7 px-2 text-xs" value={value.call.path} aria-label={`${label}: field`} placeholder="$.id" spellCheck={false} onChange={(e) => onChange({ call: { ...value.call!, path: e.target.value } })} />
           {value.call.list && depth < 1 && (
             <ChoiceEditor ctx={{ ...ctx, callId: value.call.callId, items: [] }} listRule={srcLists.find((l) => l.id === value.call!.list!.listId)?.choose} choice={value.call.list.item} onChange={(item) => onChange({ call: { ...value.call!, list: withItem(value.call!.list!, item) } })} label={`${label}: item`} depth={depth + 1} />
           )}
@@ -104,16 +137,21 @@ export function WhereEditor({ ctx, where, onChange, label, depth = 0 }: { ctx: L
   const options = itemFieldOptions(ctx.items[0]);
   return (
     <span className="lc-where">
-      <input type="text" className="mono" list={listId} value={where.field} placeholder="$.status" aria-label={`${label}: field of the item`} spellCheck={false} onChange={(e) => onChange({ ...where, field: e.target.value })} />
+      <Input type="text" className="mono h-7 px-2 text-xs" list={listId} value={where.field} placeholder="$.status" aria-label={`${label}: field of the item`} spellCheck={false} onChange={(e) => onChange({ ...where, field: e.target.value })} />
       <datalist id={listId}>
         {options.map((o) => (
           <option key={o} value={o} />
         ))}
       </datalist>
-      <select value={where.op} aria-label={`${label}: equals or not`} onChange={(e) => onChange({ ...where, op: e.target.value as "eq" | "ne" })}>
-        <option value="eq">is</option>
-        <option value="ne">is not</option>
-      </select>
+      <Select value={where.op} onValueChange={(v) => onChange({ ...where, op: v as "eq" | "ne" })}>
+        <SelectTrigger size="sm" className="w-auto min-w-[4.5rem]" aria-label={`${label}: equals or not`}>
+          <SelectValue>{where.op === "eq" ? "is" : "is not"}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="eq">is</SelectItem>
+          <SelectItem value="ne">is not</SelectItem>
+        </SelectContent>
+      </Select>
       <ValueSourceEditor ctx={ctx} value={where.value} label={label} depth={depth} onChange={(value) => onChange({ ...where, value })} />
     </span>
   );
@@ -123,9 +161,9 @@ function RowNumber({ index, onChange, label }: { index: number; onChange: (i: nu
   // Shown from 1; stored from 0, with negative numbers counting from the end.
   const shown = index >= 0 ? index + 1 : index;
   return (
-    <input
+    <Input
       type="number"
-      className="lc-row-number"
+      className="lc-row-number h-7 px-2 text-xs"
       value={shown}
       aria-label={`${label}: row number`}
       title="1 is the first row. -1 is the last."
@@ -144,13 +182,18 @@ export function RuleEditor({ ctx, rule, onChange, label }: { ctx: ListCtx; rule:
   const field = itemFieldOptions(ctx.items[0])[0] ?? "";
   return (
     <span className="lc-rule">
-      <select value={kind} aria-label={`${label}: which item`} onChange={(e) => onChange(ruleOfKind(e.target.value as RuleKind, rule, field))}>
-        {RULE_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {RULE_LABELS[k]}
-          </option>
-        ))}
-      </select>
+      <Select value={kind} onValueChange={(v) => onChange(ruleOfKind(v as RuleKind, rule, field))}>
+        <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${label}: which item`}>
+          <SelectValue>{RULE_LABELS[kind]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {RULE_KINDS.map((k) => (
+            <SelectItem key={k} value={k}>
+              {RULE_LABELS[k]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {kind === "index" && rule.kind === "index" && <RowNumber index={rule.index} label={label} onChange={(index) => onChange({ kind: "index", index })} />}
       {rule.kind === "where" && <WhereEditor ctx={ctx} where={rule} label={label} onChange={(w) => onChange({ kind: "where", ...w })} />}
     </span>
@@ -167,25 +210,29 @@ export function ChoiceEditor({ ctx, listRule, choice, onChange, label, depth = 0
   const where = choice?.kind === "where" ? choice : (choice?.kind === "all" || choice?.kind === "count") && choice.where ? choice.where : null;
   return (
     <span className="lc-choice">
-      <select value={kind} aria-label={`${label}: which item`} onChange={(e) => onChange(choiceOfKind(e.target.value as ChoiceKind, choice, field))}>
-        {kinds.map((k) => (
-          <option key={k} value={k}>
-            {k === "list" ? inList : CHOICE_LABELS[k]}
-          </option>
-        ))}
-      </select>
+      <Select value={kind} onValueChange={(v) => onChange(choiceOfKind(v as ChoiceKind, choice, field))}>
+        <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${label}: which item`}>
+          <SelectValue>{kind === "list" ? inList : CHOICE_LABELS[kind]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {kinds.map((k) => (
+            <SelectItem key={k} value={k}>
+              {k === "list" ? inList : CHOICE_LABELS[k]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {choice?.kind === "index" && kind === "index" && <RowNumber index={choice.index} label={label} onChange={(index) => onChange({ kind: "index", index })} />}
       {choice?.kind === "where" && <WhereEditor ctx={ctx} where={choice} label={label} depth={depth} onChange={(w) => onChange({ kind: "where", ...w })} />}
-      {choice?.kind === "all" && <input type="text" className="lc-join" value={choice.join} aria-label={`${label}: join with`} title="Put this between the values" spellCheck={false} onChange={(e) => onChange({ ...choice, join: e.target.value })} />}
+      {choice?.kind === "all" && <Input type="text" className="lc-join h-7 px-2 text-xs" value={choice.join} aria-label={`${label}: join with`} title="Put this between the values" spellCheck={false} onChange={(e) => onChange({ ...choice, join: e.target.value })} />}
       {(choice?.kind === "all" || choice?.kind === "count") && (
-        <label className="check small lc-filter">
-          <input
-            type="checkbox"
+        <Label className="check small lc-filter flex items-center gap-2">
+          <Checkbox
             checked={!!choice.where}
-            onChange={(e) => onChange(e.target.checked ? { ...choice, where: { field, op: "eq", value: { fixed: "" } } } : withoutWhere(choice))}
+            onCheckedChange={(checked) => onChange(checked === true ? { ...choice, where: { field, op: "eq", value: { fixed: "" } } } : withoutWhere(choice))}
           />
           <span>Only where…</span>
-        </label>
+        </Label>
       )}
       {(choice?.kind === "all" || choice?.kind === "count") && where && <WhereEditor ctx={ctx} where={where} label={`${label} filter`} depth={depth} onChange={(w) => onChange({ ...choice, where: w })} />}
     </span>
@@ -247,9 +294,9 @@ export function TransformEditor({ steps, items, onChange, label }: { steps: read
       )}
       <div className="cd-transform-add" role="group" aria-label={`Add a step to ${label}`}>
         {TRANSFORM_KINDS.map((k) => (
-          <button key={k} type="button" className="secondary" onClick={() => onChange([...steps, newTransform(k, trace.length > 0 ? trace[trace.length - 1].items : items)])}>
+          <Button key={k} type="button" variant="secondary" size="xs" className="secondary" onClick={() => onChange([...steps, newTransform(k, trace.length > 0 ? trace[trace.length - 1].items : items)])}>
             + {TRANSFORM_LABELS[k]}
-          </button>
+          </Button>
         ))}
       </div>
     </details>
@@ -260,7 +307,7 @@ function StepPath({ value, options, onChange, label, placeholder = "$.status" }:
   const id = useId();
   return (
     <>
-      <input type="text" className="mono" list={id} value={value} placeholder={placeholder} aria-label={label} spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+      <Input type="text" className="mono h-7 px-2 text-xs" list={id} value={value} placeholder={placeholder} aria-label={label} spellCheck={false} onChange={(e) => onChange(e.target.value)} />
       <datalist id={id}>
         {options.map((o) => (
           <option key={o} value={o} />
@@ -275,70 +322,85 @@ function TransformStep({ index, count, step, before, beforeCount, trace, onChang
   const options = rowColumnOptions(before);
   const name = `Step ${n}`;
   return (
-    <li className="cd-transform-step">
+    <li className="cd-transform-step rounded-md border border-border/80 bg-card/50">
       <div className="cd-transform-head">
         <span className="cd-transform-num">{n}</span>
-        <select value={step.kind} aria-label={`${name}: kind`} onChange={(e) => onChange(changeKind(step, e.target.value as Transform["kind"], before))}>
-          {TRANSFORM_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {TRANSFORM_LABELS[k]}
-            </option>
-          ))}
-        </select>
+        <Select value={step.kind} onValueChange={(v) => onChange(changeKind(step, v as Transform["kind"], before))}>
+          <SelectTrigger size="sm" className="w-auto min-w-[6.5rem]" aria-label={`${name}: kind`}>
+            <SelectValue>{TRANSFORM_LABELS[step.kind]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {TRANSFORM_KINDS.map((k) => (
+              <SelectItem key={k} value={k}>
+                {TRANSFORM_LABELS[k]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {trace.status === "ok" && beforeCount !== null && (
           <span className="muted small cd-transform-count">
             {beforeCount} → {trace.after}
           </span>
         )}
         <span className="cd-transform-tools">
-          <button type="button" className="icon-btn" aria-label={`Move ${name} up`} title="Run this step earlier" disabled={index === 0} onClick={() => onMove(index - 1)}>
+          <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Move ${name} up`} title="Run this step earlier" disabled={index === 0} onClick={() => onMove(index - 1)}>
             <span className="cd-flip">
               <ArrowDownIcon />
             </span>
-          </button>
-          <button type="button" className="icon-btn" aria-label={`Move ${name} down`} title="Run this step later" disabled={index === count - 1} onClick={() => onMove(index + 1)}>
+          </Button>
+          <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Move ${name} down`} title="Run this step later" disabled={index === count - 1} onClick={() => onMove(index + 1)}>
             <ArrowDownIcon />
-          </button>
-          <button type="button" className="icon-btn" aria-label={`Remove ${name}`} title="Remove this step" onClick={onRemove}>
+          </Button>
+          <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove ${name}`} title="Remove this step" onClick={onRemove}>
             <TrashIcon />
-          </button>
+          </Button>
         </span>
       </div>
       <div className="cd-transform-body">
         {step.kind === "where" && (
           <>
             <StepPath value={step.path} options={options} label={`${name}: field`} onChange={(path) => onChange({ ...step, path })} />
-            <select value={step.op} aria-label={`${name}: comparison`} onChange={(e) => onChange({ ...step, op: e.target.value as TransformOp })}>
-              {TRANSFORM_OPS.map((op) => (
-                <option key={op} value={op}>
-                  {OP_LABELS[op]}
-                </option>
-              ))}
-            </select>
-            {step.op !== "exists" && <input type="text" value={step.value} placeholder="value" aria-label={`${name}: value`} spellCheck={false} onChange={(e) => onChange({ ...step, value: e.target.value })} />}
+            <Select value={step.op} onValueChange={(v) => onChange({ ...step, op: v as TransformOp })}>
+              <SelectTrigger size="sm" className="w-auto min-w-[6.5rem]" aria-label={`${name}: comparison`}>
+                <SelectValue>{OP_LABELS[step.op]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {TRANSFORM_OPS.map((op) => (
+                  <SelectItem key={op} value={op}>
+                    {OP_LABELS[op]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {step.op !== "exists" && <Input type="text" className="h-7 px-2 text-xs" value={step.value} placeholder="value" aria-label={`${name}: value`} spellCheck={false} onChange={(e) => onChange({ ...step, value: e.target.value })} />}
           </>
         )}
         {step.kind === "sort" && (
           <>
             <StepPath value={step.path} options={options} label={`${name}: field`} onChange={(path) => onChange({ ...step, path })} />
-            <select value={step.dir} aria-label={`${name}: direction`} onChange={(e) => onChange({ ...step, dir: e.target.value === "desc" ? "desc" : "asc" })}>
-              <option value="asc">Smallest first</option>
-              <option value="desc">Largest first</option>
-            </select>
+            <Select value={step.dir} onValueChange={(v) => onChange({ ...step, dir: v === "desc" ? "desc" : "asc" })}>
+              <SelectTrigger size="sm" className="w-auto min-w-[7rem]" aria-label={`${name}: direction`}>
+                <SelectValue>{step.dir === "desc" ? "Largest first" : "Smallest first"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="asc">Smallest first</SelectItem>
+                <SelectItem value="desc">Largest first</SelectItem>
+              </SelectContent>
+            </Select>
           </>
         )}
         {step.kind === "limit" && (
-          <label className="small">
+          <Label className="small flex items-center gap-2">
             Keep the first
-            <input type="number" min={0} step={1} value={Number.isFinite(step.count) ? step.count : 0} aria-label={`${name}: how many`} onChange={(e) => onChange({ ...step, count: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} />
-          </label>
+            <Input type="number" className="h-7 px-2 text-xs" min={0} step={1} value={Number.isFinite(step.count) ? step.count : 0} aria-label={`${name}: how many`} onChange={(e) => onChange({ ...step, count: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} />
+          </Label>
         )}
         {step.kind === "group" && <GroupStep name={name} step={step} options={options} before={before} onChange={onChange} />}
         {step.kind === "compute" && (
           <>
-            <input type="text" className="lc-compute-name" value={step.name} placeholder="new field" aria-label={`${name}: name of the new field`} spellCheck={false} onChange={(e) => onChange({ ...step, name: e.target.value })} />
+            <Input type="text" className="lc-compute-name h-7 px-2 text-xs" value={step.name} placeholder="new field" aria-label={`${name}: name of the new field`} spellCheck={false} onChange={(e) => onChange({ ...step, name: e.target.value })} />
             <span className="muted">=</span>
-            <input type="text" className="mono lc-compute-expr" value={step.expr} placeholder="$.price * $.qty" aria-label={`${name}: expression`} spellCheck={false} onChange={(e) => onChange({ ...step, expr: e.target.value })} />
+            <Input type="text" className="mono lc-compute-expr h-7 px-2 text-xs" value={step.expr} placeholder="$.price * $.qty" aria-label={`${name}: expression`} spellCheck={false} onChange={(e) => onChange({ ...step, expr: e.target.value })} />
           </>
         )}
       </div>
@@ -357,31 +419,36 @@ function GroupStep({ name, step, options, before, onChange }: { name: string; st
   const setAggregate = (i: number, a: Aggregate) => onChange({ ...step, aggregates: step.aggregates.map((x, j) => (j === i ? a : x)) });
   return (
     <div className="cd-transform-group">
-      <label className="small">
+      <Label className="small flex items-center gap-2">
         Group by
         <StepPath value={step.by} options={options} label={`${name}: group by`} placeholder="(the whole list)" onChange={(by) => onChange({ ...step, by })} />
-      </label>
+      </Label>
       {step.aggregates.map((a, i) => (
         <div key={i} className="cd-transform-aggregate">
-          <input type="text" value={a.name} placeholder="name" aria-label={`${name}: number ${i + 1} name`} spellCheck={false} onChange={(e) => setAggregate(i, { ...a, name: e.target.value })} />
-          <select value={a.fn} aria-label={`${name}: number ${i + 1} adds up by`} onChange={(e) => setAggregate(i, changeAggregateFn(a, e.target.value as AggregateFn, before))}>
-            {AGGREGATE_FNS.map((fn) => (
-              <option key={fn} value={fn}>
-                {AGGREGATE_LABELS[fn]}
-              </option>
-            ))}
-          </select>
+          <Input type="text" className="h-7 px-2 text-xs" value={a.name} placeholder="name" aria-label={`${name}: number ${i + 1} name`} spellCheck={false} onChange={(e) => setAggregate(i, { ...a, name: e.target.value })} />
+          <Select value={a.fn} onValueChange={(v) => setAggregate(i, changeAggregateFn(a, v as AggregateFn, before))}>
+            <SelectTrigger size="sm" className="w-auto min-w-[6.5rem]" aria-label={`${name}: number ${i + 1} adds up by`}>
+              <SelectValue>{AGGREGATE_LABELS[a.fn]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {AGGREGATE_FNS.map((fn) => (
+                <SelectItem key={fn} value={fn}>
+                  {AGGREGATE_LABELS[fn]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {(a.fn !== "count" || a.path !== undefined) && (
             <StepPath value={a.path ?? ""} options={options} label={`${name}: number ${i + 1} field`} onChange={(path) => setAggregate(i, a.fn === "count" ? (path === "" ? { name: a.name, fn: "count" } : { ...a, path }) : { ...a, path })} />
           )}
-          <button type="button" className="icon-btn" aria-label={`Remove number ${i + 1} from ${name}`} title="Remove this number" onClick={() => onChange({ ...step, aggregates: step.aggregates.filter((_, j) => j !== i) })}>
+          <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove number ${i + 1} from ${name}`} title="Remove this number" onClick={() => onChange({ ...step, aggregates: step.aggregates.filter((_, j) => j !== i) })}>
             <TrashIcon />
-          </button>
+          </Button>
         </div>
       ))}
-      <button type="button" className="link-btn small" onClick={() => onChange({ ...step, aggregates: [...step.aggregates, newAggregate(step.aggregates, before)] })}>
+      <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => onChange({ ...step, aggregates: [...step.aggregates, newAggregate(step.aggregates, before)] })}>
         + Add a number
-      </button>
+      </Button>
     </div>
   );
 }

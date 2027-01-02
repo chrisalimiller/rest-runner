@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useExitTransition } from "../useExitTransition";
 import "../panelsSidebarMotion.css";
 import { CURL_SHELL_LABELS, requestToCurl, type CurlShell } from "../../lib/curl";
@@ -57,55 +60,58 @@ export function CurlPanel({ def, vars, envName }: Props) {
   return (
     <div ref={rootRef} data-state="open" className={collapsed ? "curl-panel rr-curl-reveal collapsed" : "curl-panel rr-curl-reveal"} aria-label="cURL command">
       <div className="curl-head">
-        <div className="segmented" role="tablist" aria-label="Terminal">
-          {SHELLS.map((s) => (
-            <button key={s} role="tab" aria-selected={shell === s} className={shell === s ? "on" : ""} onClick={() => setShell(s)}>
-              {CURL_SHELL_LABELS[s]}
-            </button>
-          ))}
-        </div>
+        <Tabs variant="segmented" size="sm" value={shell} onValueChange={(v) => setShell(v as CurlShell)} className="gap-0">
+          <TabsList aria-label="Terminal">
+            {SHELLS.map((s) => (
+              <TabsTrigger key={s} value={s} className="px-2">
+                {CURL_SHELL_LABELS[s]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         <span className="muted small">{envName ? `values from ${envName}` : "no environment"}</span>
         <span className="flex-gap" />
-        <button className="link-btn small" onClick={copy} disabled={empty || !result.command} title="Copy the command">
+        <Button variant="ghost" size="xs" onClick={copy} disabled={empty || !result.command} title="Copy the command">
+          {copied ? <Check className="size-3 text-success" aria-hidden /> : <Copy className="size-3" aria-hidden />}
           {copied ? "Copied" : "Copy"}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
           className="curl-collapse"
           onClick={() => setCollapsed((c) => !c)}
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand cURL" : "Collapse cURL"}
           title={collapsed ? "Expand cURL" : "Collapse cURL"}
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+          <ChevronDown className={`size-3.5 transition-transform duration-150 ${collapsed ? "-rotate-90" : ""}`} aria-hidden />
+        </Button>
       </div>
       <Collapse open={!collapsed}>
-      <div className="curl-body">
-      {empty ? (
-        <p className="muted small">Enter a URL to see the command.</p>
-      ) : result.command && (
-        <pre className="curl-command">
-          <RainbowText text={shown} language="plain" />
-        </pre>
-      )}
-      {!empty && hasSecret && <p className="muted small">Secret values are hidden here. Copy puts the real command on your clipboard.</p>}
-      {!empty && result.unresolved.length > 0 && (
-        <p className="warning small">
-          No value for{" "}
-          {result.unresolved.map((n) => (
-            <code key={n} className="var-chip">{`{{${n}}}`}</code>
+        <div className="curl-body">
+          {empty ? (
+            <p className="muted small">Enter a URL to see the command.</p>
+          ) : result.command && (
+            <pre className="curl-command">
+              <RainbowText text={shown} language="plain" />
+            </pre>
+          )}
+          {!empty && hasSecret && <p className="muted small">Secret values are hidden here. Copy puts the real command on your clipboard.</p>}
+          {!empty && result.unresolved.length > 0 && (
+            <p className="warning small">
+              No value for{" "}
+              {result.unresolved.map((n) => (
+                <code key={n} className="var-chip">{`{{${n}}}`}</code>
+              ))}
+              {result.command ? ", so " + (result.unresolved.length === 1 ? "it stays" : "they stay") + " in the command as written." : "."}
+            </p>
+          )}
+          {!empty && result.notes.map((n, index) => (
+            <p key={n} className={!result.command && index === 0 ? "warning small" : "muted small"}>
+              {n}
+            </p>
           ))}
-          {result.command ? ", so " + (result.unresolved.length === 1 ? "it stays" : "they stay") + " in the command as written." : "."}
-        </p>
-      )}
-      {!empty && result.notes.map((n, index) => (
-        <p key={n} className={!result.command && index === 0 ? "warning small" : "muted small"}>
-          {n}
-        </p>
-      ))}
-      </div>
+        </div>
       </Collapse>
     </div>
   );

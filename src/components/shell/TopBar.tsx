@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { setActiveEnvironmentId, useActiveEnvironmentId } from "../../lib/activeEnvironment";
 import { openEnvironments } from "../../lib/environmentsDialog";
 import { PAGE_LABELS, PAGES, type Page } from "../../lib/pages";
@@ -70,9 +73,13 @@ function RunsBadge({ failed, short }: { failed: number; short: boolean }) {
   if (failed === 0) return null;
   const count = failed > 99 ? "99+" : String(failed);
   return (
-    <span className="page-badge" aria-hidden="true">
+    <Badge
+      variant="destructive"
+      className="page-badge h-4 rounded-full px-1.5 text-[10px] font-semibold tabular-nums"
+      aria-hidden="true"
+    >
       {short ? count : `${count} failed`}
-    </span>
+    </Badge>
   );
 }
 
@@ -100,10 +107,11 @@ export function TopBar({ page, onPage, onQuickOpen, envUnused = false }: Props) 
           const label = PAGE_LABELS[p];
           const note = p === "runs" && failed > 0 ? `${failed} failed` : "";
           return (
-            <button
+            <Button
               key={p}
-              type="button"
-              className="page-tab"
+              variant="ghost"
+              size="sm"
+              className="page-tab h-auto font-normal"
               aria-current={page === p ? "page" : undefined}
               aria-label={note ? `${label}, ${note}` : label}
               aria-keyshortcuts={`Control+${i + 1} Meta+${i + 1}`}
@@ -112,21 +120,25 @@ export function TopBar({ page, onPage, onQuickOpen, envUnused = false }: Props) 
             >
               {label}
               {p === "runs" && <RunsBadge failed={failed} short={fit >= 1} />}
-            </button>
+            </Button>
           );
         })}
       </nav>
-      <button
-        className={`quick-open-field ${compactSearch ? "compact" : ""}`}
+      <Button
+        variant="ghost"
+        size="sm"
+        className={`quick-open-field h-[calc(30px*var(--ui-scale,1))] text-[length:var(--fs-sm)] font-normal ${compactSearch ? "compact" : ""}`}
         onClick={onQuickOpen}
         aria-label={nameFromVisible(SEARCH_WORDS, "Quick open")}
         title={compactSearch ? `${SEARCH_WORDS} (${MOD_KEY} K)` : undefined}
         aria-keyshortcuts="Control+K Meta+K"
       >
-        <SearchIcon />
+        <SearchIcon size={14} className="shrink-0 opacity-75" />
         <span className="quick-open-placeholder">{SEARCH_WORDS}</span>
-        <kbd>{MOD_KEY} K</kbd>
-      </button>
+        <Kbd className="h-[18px] rounded-[4px] border border-[var(--border-hairline)] bg-background/70 px-1.5 text-[10px] font-medium text-muted-foreground">
+          {MOD_KEY} K
+        </Kbd>
+      </Button>
       <span className="topbar-gap" />
       <div className={envUnused ? "env-unused" : "env-used"}>
         {envUnused && <span className="env-unused-note">Not used by this tool</span>}
@@ -138,9 +150,17 @@ export function TopBar({ page, onPage, onQuickOpen, envUnused = false }: Props) 
           title={envUnused ? "This tool always runs in its own environment" : "The environment for requests, suites, flows and tools"}
         />
       </div>
-      <button className="icon-btn topbar-about" onClick={openUpdateDialog} aria-label="Settings and about" title={`Settings and about (${MOD_KEY} ,)`} aria-keyshortcuts="Control+, Meta+,">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="icon-btn topbar-about"
+        onClick={openUpdateDialog}
+        aria-label="Settings and about"
+        title={`Settings and about (${MOD_KEY} ,)`}
+        aria-keyshortcuts="Control+, Meta+,"
+      >
         <GearIcon />
-      </button>
+      </Button>
       {customWindowControls && <WindowControls />}
     </header>
   );
@@ -161,9 +181,9 @@ export function EnvSwitch({ environments, activeId, onChange, onEdit, title }: E
     <div className="env-switch" title={title}>
       <EnvPicker environments={environments} activeId={current} onChange={onChange} />
       {onEdit && (
-        <button className="env-edit-btn" onClick={onEdit} aria-label="Edit environments" title="Add or edit environments">
+        <Button variant="ghost" size="icon-sm" className="env-edit-btn h-auto" onClick={onEdit} aria-label="Edit environments" title="Add or edit environments">
           <PencilIcon />
-        </button>
+        </Button>
       )}
     </div>
   );

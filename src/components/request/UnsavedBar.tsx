@@ -1,4 +1,6 @@
 import { useLayoutEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import "./unsavedBarMotion.css";
 
 interface Props {
@@ -42,14 +44,14 @@ export function UnsavedBar({ kind, onSave, onDiscard, shortcut, usedBy }: Props)
         {visibleKind === "changed" && usedBy ? usedBy : visibleKind === "new" ? "Not saved" : "Unsaved changes"}
       </span>
       {visibleKind === "changed" && (
-        <button className="secondary" disabled={closing} aria-label="Discard changes" onClick={onDiscard}>
+        <Button variant="secondary" size="sm" disabled={closing} aria-label="Discard changes" onClick={onDiscard}>
           Discard
-        </button>
+        </Button>
       )}
-      <button className="secondary" inert={closing} disabled={closing} onClick={onSave} title={`Save (${shortcut})`}>
+      <Button variant="secondary" size="xs" className="secondary" inert={closing} disabled={closing} onClick={onSave} title={`Save (${shortcut})`}>
         Save
-        <span className="kbd-hint">{shortcut}</span>
-      </button>
+        <Kbd className="kbd-hint">{shortcut}</Kbd>
+      </Button>
     </div>
   );
 }

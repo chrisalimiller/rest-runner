@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AlertTriangle, Search, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { ENV_COLORS, ENV_COLOR_VARS, looksUnprotected, newEnvironment, renameEnvironment, type Environment, type EnvColor } from "../lib/environments";
 import { deleteEnvironment, deleteVariable, type UndoableDelete } from "../lib/envUndo";
 import { addMissingVar, buildMatrix, findDuplicateNames, joinRowNumbers, revealKey, setVarValue } from "../lib/envVars";
@@ -6,8 +14,6 @@ import { filterEnvs } from "../lib/envPicker";
 import { openImportDialog } from "../lib/importDialog";
 import { EnvCompare } from "./EnvCompare";
 import { EnvVarsTable } from "./EnvVarsTable";
-import { AlertIcon, SearchIcon, CloseIcon } from "./shell/Icons";
-import { Modal } from "./shell/Modal";
 import { Segmented } from "./shell/Segmented";
 import { useToast } from "./shell/Toast";
 import type { EnvironmentsChange } from "./useEnvironments";
@@ -151,172 +157,193 @@ export function EnvironmentEditor({ environments, activeId, onChange, onClose, f
   const pills = (
     <>
       {dupCount > 0 && (
-        <span className="dlg-pill danger">
-          <AlertIcon size={11} />
+        <Badge variant="destructive" className="dlg-pill danger">
+          <AlertTriangle className="size-3" />
           {plural(dupCount, "duplicate name")}
-        </span>
+        </Badge>
       )}
       {missing > 0 && (
-        <span className="dlg-pill warn">
-          <AlertIcon size={11} />
+        <Badge variant="warning" className="dlg-pill warn">
+          <AlertTriangle className="size-3" />
           {plural(missing, "missing value")}
-        </span>
+        </Badge>
       )}
     </>
   );
 
   return (
-    <Modal label="Environments" onClose={onClose} className="dlg-modal envdlg">
-      <div className="modal-head dlg-head">
-        <h3>Environments</h3>
-        {pills}
-        <div className="dlg-head-actions">
-          <button
-            className="secondary"
-            onClick={() => {
-              // The Import dialog is the same one everywhere. It sits above the other dialogs, so close this one first.
-              onClose();
-              openImportDialog();
-            }}
-          >
-            Import…
-          </button>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <CloseIcon />
-          </button>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent showCloseButton={false} aria-label="Environments" className="dlg-modal envdlg max-w-5xl sm:max-w-5xl gap-0 overflow-hidden p-0">
+        <div className="modal-head dlg-head border-b border-border px-5 py-3">
+          <DialogTitle className="text-[15px] font-semibold">Environments</DialogTitle>
+          {pills}
+          <div className="dlg-head-actions flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                // The Import dialog is the same one everywhere. It sits above the other dialogs, so close this one first.
+                onClose();
+                openImportDialog();
+              }}
+            >
+              Import…
+            </Button>
+            <Button type="button" variant="ghost" size="icon-sm" className="icon-btn" onClick={onClose} aria-label="Close">
+              <X className="size-4" />
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="dlg-body" ref={body}>
-        <aside className="dlg-side" aria-label="Environments">
-          <div className="envdlg-search">
-            <SearchIcon />
-            <input className="dlg-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search environments" aria-label="Search environments" spellCheck={false} />
-          </div>
-          <div className="dlg-side-list">
-            {shownEnvs.map((e) => {
-              const color = e.color && e.color !== "none" ? ENV_COLOR_VARS[e.color] : undefined;
-              return (
-                <button key={e.id} className={`dlg-item${e.id === selectedId ? " active" : ""}`} onClick={() => setSelectedId(e.id)} aria-current={e.id === selectedId ? "true" : undefined} title={e.name || "(unnamed)"}>
-                  <span className={`dlg-dot${color ? "" : " none"}`} style={color ? { background: color } : undefined} aria-hidden />
-                  <span className="dlg-item-name">{e.name || "(unnamed)"}</span>
-                  {e.isProduction === true && <span className="env-prod-badge">PROD</span>}
-                </button>
-              );
-            })}
-            {shownEnvs.length === 0 && environments.length > 0 && <p className="muted small envdlg-none">No matching environments</p>}
-          </div>
-          <button className="secondary dlg-side-foot" onClick={add}>
-            + New environment
-          </button>
-        </aside>
-        <section className="dlg-main" aria-label={selected ? `${selected.name || "(unnamed)"} details` : "Environment details"}>
-          {selected ? (
-            <>
-              {mode === "this" && (
-                <div className="dlg-section">
-                  <div className="dlg-section-head">
-                    <span className="dlg-label">Details</span>
-                  </div>
-                  <div className="dlg-field">
-                    <label className="dlg-field-label" htmlFor="envdlg-name">
-                      Name
-                    </label>
-                    <input id="envdlg-name" type="text" value={selected.name} onChange={(e) => update(renameEnvironment(selected, e.target.value))} />
-                    <button className="secondary" onClick={() => duplicate(selected)}>
-                      Duplicate
-                    </button>
-                    <button className="secondary danger" onClick={() => remove(selected)}>
-                      Delete
-                    </button>
-                  </div>
-                  <div className="dlg-field envdlg-colour">
-                    <span className="dlg-field-label" id="envdlg-colour-label">
-                      Colour
-                    </span>
-                    <div className="envdlg-swatches" role="radiogroup" aria-labelledby="envdlg-colour-label" ref={swatches} onKeyDown={(e) => onSwatchKey(e, selected)}>
-                      {ENV_COLORS.map((c) => (
-                        <button
-                          key={c}
-                          role="radio"
-                          aria-checked={(selected.color ?? "none") === c}
-                          aria-label={colorLabel(c)}
-                          data-color={c}
-                          tabIndex={(selected.color ?? "none") === c ? 0 : -1}
-                          title={colorLabel(c)}
-                          className={`env-swatch ${(selected.color ?? "none") === c ? "on" : ""} ${c === "none" ? "none" : ""}`}
-                          style={c === "none" ? undefined : { background: ENV_COLOR_VARS[c as Exclude<EnvColor, "none">] }}
-                          onClick={() => update({ ...selected, color: c })}
-                        />
-                      ))}
+        <div className="dlg-body" ref={body}>
+          <aside className="dlg-side border-r border-border bg-card/40" aria-label="Environments">
+            <div className="envdlg-search relative">
+              <Search className="size-3.5 text-muted-foreground" />
+              <Input className="dlg-search h-7 text-xs" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search environments" aria-label="Search environments" spellCheck={false} />
+            </div>
+            <div className="dlg-side-list">
+              {shownEnvs.map((e) => {
+                const color = e.color && e.color !== "none" ? ENV_COLOR_VARS[e.color] : undefined;
+                return (
+                  <Button
+                    key={e.id}
+                    type="button"
+                    variant={e.id === selectedId ? "secondary" : "ghost"}
+                    size="sm"
+                    className={cn("dlg-item h-auto w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left font-normal", e.id === selectedId && "active bg-accent font-medium text-foreground")}
+                    onClick={() => setSelectedId(e.id)}
+                    aria-current={e.id === selectedId ? "true" : undefined}
+                    title={e.name || "(unnamed)"}
+                  >
+                    <span className={`dlg-dot${color ? "" : " none"}`} style={color ? { background: color } : undefined} aria-hidden />
+                    <span className="dlg-item-name">{e.name || "(unnamed)"}</span>
+                    {e.isProduction === true && <Badge variant="destructive" className="env-prod-badge px-1.5 py-0 text-[10px]">PROD</Badge>}
+                  </Button>
+                );
+              })}
+              {shownEnvs.length === 0 && environments.length > 0 && <p className="muted small envdlg-none">No matching environments</p>}
+            </div>
+            <Button type="button" variant="secondary" size="sm" className="dlg-side-foot" onClick={add}>
+              + New environment
+            </Button>
+          </aside>
+          <section className="dlg-main" aria-label={selected ? `${selected.name || "(unnamed)"} details` : "Environment details"}>
+            {selected ? (
+              <>
+                {mode === "this" && (
+                  <div className="dlg-section">
+                    <div className="dlg-section-head">
+                      <span className="dlg-label">Details</span>
+                      <div className="envdlg-detail-actions flex items-center gap-1.5">
+                        <Button type="button" variant="ghost" size="xs" className="envdlg-action text-foreground/80 hover:bg-accent hover:text-foreground" onClick={() => duplicate(selected)}>
+                          Duplicate
+                        </Button>
+                        <Button type="button" variant="ghost" size="xs" className="envdlg-action danger text-destructive/90 hover:bg-destructive/15 hover:text-destructive" onClick={() => remove(selected)}>
+                          Delete
+                        </Button>
+                      </div>
                     </div>
-                    <span className="dlg-hint">The whole Send button takes this colour, and so do Run suite and Run.</span>
+                    <div className="dlg-field">
+                      <Label className="dlg-field-label" htmlFor="envdlg-name">
+                        Name
+                      </Label>
+                      <Input id="envdlg-name" type="text" value={selected.name} onChange={(e) => update(renameEnvironment(selected, e.target.value))} />
+                    </div>
+                    <div className="dlg-field envdlg-colour">
+                      <span className="dlg-field-label" id="envdlg-colour-label">
+                        Colour
+                      </span>
+                      <div className="envdlg-swatches" role="radiogroup" aria-labelledby="envdlg-colour-label" ref={swatches} onKeyDown={(e) => onSwatchKey(e, selected)}>
+                        {ENV_COLORS.map((c) => (
+                          <Button
+                            key={c}
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            role="radio"
+                            aria-checked={(selected.color ?? "none") === c}
+                            aria-label={colorLabel(c)}
+                            data-color={c}
+                            tabIndex={(selected.color ?? "none") === c ? 0 : -1}
+                            title={colorLabel(c)}
+                            className={`env-swatch ${(selected.color ?? "none") === c ? "on" : ""} ${c === "none" ? "none" : ""}`}
+                            style={c === "none" ? undefined : { background: ENV_COLOR_VARS[c as Exclude<EnvColor, "none">] }}
+                            onClick={() => update({ ...selected, color: c })}
+                          />
+                        ))}
+                      </div>
+                      <span className="dlg-hint">The whole Send button takes this colour, and so do Run suite and Run.</span>
+                    </div>
+                    <div className="dlg-check flex items-start gap-2">
+                      <Checkbox id="envdlg-prod" checked={selected.isProduction === true} onCheckedChange={(c) => update({ ...selected, isProduction: c === true })} className="mt-0.5" />
+                      <Label htmlFor="envdlg-prod" className="cursor-pointer font-normal leading-relaxed text-foreground">
+                        <span>
+                          Production environment <span className="dlg-hint">Asks before a send, rows, a test suite, case, flow or tool action is started by hand (Settings, General). You set this yourself; the name is not checked.</span>
+                          {looksUnprotected(selected) && <span className="dlg-hint envdlg-suggest"> This one looks like production but will send without asking. Turn this on to be asked first.</span>}
+                        </span>
+                      </Label>
+                    </div>
                   </div>
-                  <label className="dlg-check">
-                    <input type="checkbox" checked={selected.isProduction === true} onChange={(e) => update({ ...selected, isProduction: e.target.checked })} />
-                    <span>
-                      Production environment <span className="dlg-hint">Asks before a send, rows, a test suite, case, flow or tool action is started by hand (Settings, General). You set this yourself; the name is not checked.</span>
-                      {looksUnprotected(selected) && <span className="dlg-hint envdlg-suggest"> This one looks like production but will send without asking. Turn this on to be asked first.</span>}
-                    </span>
-                  </label>
-                </div>
-              )}
-              <div className="dlg-section grow">
-                <div className="dlg-section-head">
-                  <span className="dlg-label">{mode === "compare" ? `Variables across ${plural(environments.length, "environment")}` : `Variables (${selected.vars.filter((v) => v.key.trim() !== "").length})`}</span>
-                  {canCompare && (
-                    <Segmented<View>
-                      label="Variables view"
-                      value={mode}
-                      onChange={setView}
-                      options={[
-                        { value: "this", label: "This environment" },
-                        { value: "compare", label: "Compare" },
-                      ]}
+                )}
+                <div className="dlg-section grow">
+                  <div className="dlg-section-head">
+                    <span className="dlg-label">{mode === "compare" ? `Variables across ${plural(environments.length, "environment")}` : `Variables (${selected.vars.filter((v) => v.key.trim() !== "").length})`}</span>
+                    {canCompare && (
+                      <Segmented<View>
+                        label="Variables view"
+                        value={mode}
+                        onChange={setView}
+                        options={[
+                          { value: "this", label: "This environment" },
+                          { value: "compare", label: "Compare" },
+                        ]}
+                      />
+                    )}
+                  </div>
+                  {mode === "this" ? (
+                    <>
+                      {firstGroup && (
+                        <div className="dlg-banner danger" role="alert">
+                          <AlertTriangle className="size-3.5 shrink-0" />
+                          <span className="dlg-banner-text">
+                            <strong>Duplicate variable name.</strong> <code>{firstGroup.name}</code> appears on rows {joinRowNumbers(firstGroup.rows)}. Only the last one is used.
+                          </span>
+                          <Button type="button" variant="secondary" size="xs" onClick={goToDuplicate}>
+                            Go to row
+                          </Button>
+                        </div>
+                      )}
+                      <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} onRemove={(rowId) => removeVariable(selected.id, rowId)} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
+                      <p className="dlg-hint">
+                        Use these anywhere in a request as {"{{name}}"}. In a request with rows, a column with the same name wins. Lock a value to mask it on screen and leave it out of exports.
+                        {selected.vars.some((v) => v.secret) && " The eye shows one value in this environment until you close this dialog."}
+                      </p>
+                    </>
+                  ) : (
+                    <EnvCompare
+                      environments={environments}
+                      selectedId={selectedId}
+                      onSelect={setSelectedId}
+                      onEdit={(envId, rowId, value) => onChange(setVarValue(environments, envId, rowId, value))}
+                      onAdd={(envId, name) => onChange(addMissingVar(environments, envId, name))}
+                      revealed={revealed}
+                      onToggleReveal={toggleReveal}
                     />
                   )}
                 </div>
-                {mode === "this" ? (
-                  <>
-                    {firstGroup && (
-                      <div className="dlg-banner danger" role="alert">
-                        <AlertIcon size={14} />
-                        <span className="dlg-banner-text">
-                          <strong>Duplicate variable name.</strong> <code>{firstGroup.name}</code> appears on rows {joinRowNumbers(firstGroup.rows)}. Only the last one is used.
-                        </span>
-                        <button className="secondary" onClick={goToDuplicate}>
-                          Go to row
-                        </button>
-                      </div>
-                    )}
-                    <EnvVarsTable envId={selected.id} rows={selected.vars} onChange={(vars) => update({ ...selected, vars })} onRemove={(rowId) => removeVariable(selected.id, rowId)} duplicates={duplicates} revealed={revealed} onToggleReveal={toggleReveal} />
-                    <p className="dlg-hint">
-                      Use these anywhere in a request as {"{{name}}"}. In a request with rows, a column with the same name wins. Lock a value to mask it on screen and leave it out of exports. The eye shows one value in this environment until you close this dialog.
-                    </p>
-                  </>
-                ) : (
-                  <EnvCompare
-                    environments={environments}
-                    selectedId={selectedId}
-                    onSelect={setSelectedId}
-                    onEdit={(envId, rowId, value) => onChange(setVarValue(environments, envId, rowId, value))}
-                    onAdd={(envId, name) => onChange(addMissingVar(environments, envId, name))}
-                    revealed={revealed}
-                    onToggleReveal={toggleReveal}
-                  />
-                )}
-              </div>
-            </>
-          ) : (
-            <p className="muted">No environments yet. Add one to keep values like base URLs and tokens for Dev, Test and Prod in one place.</p>
-          )}
-        </section>
-      </div>
-      <div className="dlg-foot">
-        <span className="muted small">Changes save automatically</span>
-        {pills}
-        <span className="spacer" />
-        <button className="secondary" onClick={onClose}>Done</button>
-      </div>
-    </Modal>
+              </>
+            ) : (
+              <p className="muted">No environments yet. Add one to keep values like base URLs and tokens for Dev, Test and Prod in one place.</p>
+            )}
+          </section>
+        </div>
+        <div className="dlg-foot border-t border-border px-5 py-3">
+          <span className="muted small">Changes save automatically</span>
+          {pills}
+          <span className="spacer" />
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>Done</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

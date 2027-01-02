@@ -16,8 +16,18 @@ import { missingFieldRefs, setTurnRedRule, TURN_RED_OPS, turnRedRule, type TurnR
 import type { SessionState } from "../../lib/tools/session";
 import { FIELD_FORMATS, type CallResult, type FieldFormat, type Tool, type ToolBlock } from "../../lib/tools/types";
 import { BADGE_COLOURS, FORMAT_LABELS } from "../../lib/tools/view";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
 import { CloseIcon, TrashIcon } from "../shell/Icons";
 import { ChartEdit } from "./ChartEdit";
+
+const NONE_VALUE = "__none__";
 
 const PANEL_WIDTH = 320;
 const GAP = 12;
@@ -50,17 +60,22 @@ function TurnRed({ id, red, disabled, onChange }: { id: string; red: TurnRedStat
   }
   return (
     <>
-      <label className="bi-label" htmlFor={id}>Turn red</label>
+      <Label className="bi-label" htmlFor={id}>Turn red</Label>
       <div className="bi-red-row">
-        <select id={id} aria-label="Turn red when" value={red.op} disabled={disabled} onChange={(e) => onChange({ op: e.target.value as TurnRedOp })}>
-          {TURN_RED_OPS.map((o) => (
-            <option key={o.op || "none"} value={o.op}>{o.label}</option>
-          ))}
-        </select>
+        <Select value={red.op || NONE_VALUE} disabled={disabled} onValueChange={(v) => onChange({ op: (v === NONE_VALUE ? "" : v) as TurnRedOp })}>
+          <SelectTrigger id={id} size="sm" aria-label="Turn red when">
+            <SelectValue>{TURN_RED_OPS.find((o) => o.op === red.op)?.label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {TURN_RED_OPS.map((o) => (
+              <SelectItem key={o.op || NONE_VALUE} value={o.op || NONE_VALUE}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {TURN_RED_OPS.find((o) => o.op === red.op)?.needsValue && (
-          <input
+          <Input
             type="text"
-            className="mono bi-red-val"
+            className="mono bi-red-val h-7 text-xs"
             aria-label="Turn red value"
             value={red.value}
             placeholder="0"
@@ -196,49 +211,54 @@ export function BlockInspector({
       }}
     >
       <div className="bi-head">
-        <input
+        <Input
           type="text"
-          className="bi-title-input"
+          className="bi-title-input h-7 text-xs font-medium"
           value={block.title}
           placeholder={call?.name || blockLabel(block.type)}
           aria-label="Block title"
           spellCheck={false}
           onChange={(e) => onBlock(renameBlock(block, e.target.value))}
         />
-        <button type="button" className="icon-btn bi-close" aria-label="Close block settings" onClick={() => onClose(true)}>
+        <Button type="button" variant="ghost" size="icon-xs" className="icon-btn bi-close" aria-label="Close block settings" onClick={() => onClose(true)}>
           <CloseIcon size={13} />
-        </button>
+        </Button>
       </div>
 
       <div className="bi-body">
         {block.type === "number" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</label>
-            <input
+            <Label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</Label>
+            <Input
               id={`bi-shows-${block.id}`}
               type="text"
-              className="mono"
+              className="mono h-7 text-xs"
               value={displayPath(field?.path)}
               placeholder="amount"
               spellCheck={false}
               onChange={(e) => setFieldPath(0, e.target.value)}
             />
-            <label className="bi-label" htmlFor={`bi-as-${block.id}`}>As</label>
-            <select
-              id={`bi-as-${block.id}`}
+            <Label className="bi-label" htmlFor={`bi-as-${block.id}`}>As</Label>
+            <Select
               value={field?.format ?? "number"}
               disabled={!field}
-              onChange={(e) => field && onBlock(setFieldFormat(block, 0, e.target.value as FieldFormat))}
+              onValueChange={(v) => field && onBlock(setFieldFormat(block, 0, v as FieldFormat))}
             >
-              {FIELD_FORMATS.map((fm) => (
-                <option key={fm} value={fm}>{FORMAT_LABELS[fm]}</option>
-              ))}
-            </select>
+              <SelectTrigger id={`bi-as-${block.id}`} size="sm">
+                <SelectValue>{FORMAT_LABELS[field?.format ?? "number"]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {FIELD_FORMATS.map((fm) => (
+                  <SelectItem key={fm} value={fm}>{FORMAT_LABELS[fm]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <TurnRed id={`bi-red-${block.id}`} red={red} disabled={!field} onChange={setRed} />
-            <label className="bi-label" htmlFor={`bi-unit-${block.id}`}>Unit</label>
-            <input
+            <Label className="bi-label" htmlFor={`bi-unit-${block.id}`}>Unit</Label>
+            <Input
               id={`bi-unit-${block.id}`}
               type="text"
+              className="h-7 text-xs"
               value={block.text ?? ""}
               placeholder="USD, GB"
               spellCheck={false}
@@ -254,54 +274,59 @@ export function BlockInspector({
             ) : (
               <>
                 {block.fields.length > 1 && (
-                  <div className="bi-field-tabs" role="tablist" aria-label="Block fields">
-                    {block.fields.map((f, i) => (
-                      <button
-                        key={`${i}:${f.path}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={i === safeIdx}
-                        className={`bi-field-pill${i === safeIdx ? " on" : ""}`}
-                        onClick={() => setFieldIdx(i)}
-                      >
-                        {f.label || displayPath(f.path)}
-                      </button>
-                    ))}
-                  </div>
+                  <Tabs variant="underline" value={String(safeIdx)} onValueChange={(v) => setFieldIdx(Number(v))}>
+                    <TabsList className="bi-field-tabs" aria-label="Block fields">
+                      {block.fields.map((f, i) => (
+                        <TabsTrigger
+                          key={`${i}:${f.path}`}
+                          value={String(i)}
+                          className={i === safeIdx ? "on" : undefined}
+                        >
+                          {f.label || displayPath(f.path)}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
                 )}
                 {field && (
                   <div className="bi-grid">
-                    <label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</label>
-                    <input
+                    <Label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</Label>
+                    <Input
                       id={`bi-shows-${block.id}`}
                       type="text"
-                      className="mono"
+                      className="mono h-7 text-xs"
                       value={displayPath(field.path)}
                       spellCheck={false}
                       onChange={(e) => setFieldPath(safeIdx, e.target.value)}
                     />
-                    <label className="bi-label" htmlFor={`bi-as-${block.id}`}>As</label>
-                    <select
-                      id={`bi-as-${block.id}`}
+                    <Label className="bi-label" htmlFor={`bi-as-${block.id}`}>As</Label>
+                    <Select
                       value={field.format}
-                      onChange={(e) => onBlock(setFieldFormat(block, safeIdx, e.target.value as FieldFormat))}
+                      onValueChange={(v) => onBlock(setFieldFormat(block, safeIdx, v as FieldFormat))}
                     >
-                      {FIELD_FORMATS.map((fm) => (
-                        <option key={fm} value={fm}>{FORMAT_LABELS[fm]}</option>
-                      ))}
-                    </select>
+                      <SelectTrigger id={`bi-as-${block.id}`} size="sm">
+                        <SelectValue>{FORMAT_LABELS[field.format]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FIELD_FORMATS.map((fm) => (
+                          <SelectItem key={fm} value={fm}>{FORMAT_LABELS[fm]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     {blockTakesRules(block.type) && <TurnRed id={`bi-red-${block.id}`} red={red} onChange={setRed} />}
                     <span className="bi-label" />
-                    <button
+                    <Button
                       type="button"
-                      className="link-btn small bi-remove-field"
+                      variant="link"
+                      size="xs"
+                      className="link-btn small bi-remove-field justify-start px-0"
                       onClick={() => {
                         onBlock(removeField(block, safeIdx));
                         setFieldIdx(Math.max(0, safeIdx - 1));
                       }}
                     >
                       Remove field
-                    </button>
+                    </Button>
                   </div>
                 )}
               </>
@@ -313,23 +338,27 @@ export function BlockInspector({
           <div className="bi-table">
             {call?.lists && call.lists.length > 0 && (
               <div className="bi-grid">
-                <label className="bi-label" htmlFor={`bi-list-${block.id}`}>List</label>
-                <select
-                  id={`bi-list-${block.id}`}
-                  value={block.listId ?? ""}
-                  onChange={(e) => {
-                    const id = e.target.value || undefined;
+                <Label className="bi-label" htmlFor={`bi-list-${block.id}`}>List</Label>
+                <Select
+                  value={block.listId || NONE_VALUE}
+                  onValueChange={(v) => {
+                    const id = v === NONE_VALUE ? undefined : v;
                     const next = { ...block };
                     if (id) next.listId = id;
                     else delete next.listId;
                     onBlock(next);
                   }}
                 >
-                  <option value="">Default list</option>
-                  {call.lists.map((l) => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
-                  ))}
-                </select>
+                  <SelectTrigger id={`bi-list-${block.id}`} size="sm">
+                    <SelectValue>{call.lists.find((l) => l.id === block.listId)?.name ?? "Default list"}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE_VALUE}>Default list</SelectItem>
+                    {call.lists.map((l) => (
+                      <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
             <div className="bi-cols-head small muted">Columns</div>
@@ -340,45 +369,48 @@ export function BlockInspector({
                 {block.fields.map((f, i) => (
                   <li key={`${i}:${f.path}`} className="bi-col-row">
                     <span className="bi-col-name">{f.label || displayPath(f.path)}</span>
-                    <select
-                      aria-label={`Format for ${f.label || f.path}`}
+                    <Select
                       value={f.format}
-                      onChange={(e) => onBlock(setFieldFormat(block, i, e.target.value as FieldFormat))}
+                      onValueChange={(v) => onBlock(setFieldFormat(block, i, v as FieldFormat))}
                     >
-                      {FIELD_FORMATS.map((fm) => (
-                        <option key={fm} value={fm}>{FORMAT_LABELS[fm]}</option>
-                      ))}
-                    </select>
-                    <button type="button" className="icon-btn" aria-label={`Remove column ${f.label || f.path}`} onClick={() => onBlock(removeField(block, i))}>
+                      <SelectTrigger size="sm" className="w-auto min-w-[5.5rem]" aria-label={`Format for ${f.label || f.path}`}>
+                        <SelectValue>{FORMAT_LABELS[f.format]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FIELD_FORMATS.map((fm) => (
+                          <SelectItem key={fm} value={fm}>{FORMAT_LABELS[fm]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button type="button" variant="ghost" size="icon-xs" className="icon-btn" aria-label={`Remove column ${f.label || f.path}`} onClick={() => onBlock(removeField(block, i))}>
                       <TrashIcon size={12} />
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
             )}
-            <label className="check small">
-              <input
-                type="checkbox"
+            <Label className="check small flex items-center gap-2 font-normal">
+              <Checkbox
                 checked={block.expandable === true}
-                onChange={(e) => {
+                onCheckedChange={(checked) => {
                   const next = { ...block };
-                  if (e.target.checked) next.expandable = true;
+                  if (checked === true) next.expandable = true;
                   else delete next.expandable;
                   onBlock(next);
                 }}
               />
               <span>Expand rows for details</span>
-            </label>
+            </Label>
           </div>
         )}
 
         {block.type === "status" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</label>
-            <input
+            <Label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</Label>
+            <Input
               id={`bi-shows-${block.id}`}
               type="text"
-              className="mono"
+              className="mono h-7 text-xs"
               value={displayPath(field?.path)}
               placeholder="status"
               spellCheck={false}
@@ -388,8 +420,9 @@ export function BlockInspector({
             <div className="bi-colours">
               {colourEntries(block.text).map((entry, i) => (
                 <div key={i} className="bi-colour-row">
-                  <input
+                  <Input
                     type="text"
+                    className="h-7 text-xs"
                     aria-label={`Status value ${i + 1}`}
                     value={entry.value}
                     onChange={(e) => {
@@ -398,25 +431,29 @@ export function BlockInspector({
                       onBlock({ ...block, text: colourMapText(list) });
                     }}
                   />
-                  <select
-                    aria-label={`Colour for ${entry.value || `status ${i + 1}`}`}
+                  <Select
                     value={entry.colour}
-                    onChange={(e) => {
+                    onValueChange={(v) => {
                       const list = colourEntries(block.text);
-                      list[i] = { ...entry, colour: e.target.value as typeof entry.colour };
+                      list[i] = { ...entry, colour: v as typeof entry.colour };
                       onBlock({ ...block, text: colourMapText(list) });
                     }}
                   >
-                    {BADGE_COLOURS.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger size="sm" className="w-auto min-w-[5rem]" aria-label={`Colour for ${entry.value || `status ${i + 1}`}`}>
+                      <SelectValue>{entry.colour}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BADGE_COLOURS.map((c) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               ))}
               {colourEntries(block.text).length === 0 && (
-                <button type="button" className="link-btn small" onClick={onMore}>
+                <Button type="button" variant="link" size="xs" className="link-btn small justify-start px-0" onClick={onMore}>
                   Set status colours…
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -424,11 +461,11 @@ export function BlockInspector({
 
         {block.type === "json" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</label>
-            <input
+            <Label className="bi-label" htmlFor={`bi-shows-${block.id}`}>Shows</Label>
+            <Input
               id={`bi-shows-${block.id}`}
               type="text"
-              className="mono"
+              className="mono h-7 text-xs"
               value={block.fields[0]?.path ?? "$"}
               placeholder="$"
               spellCheck={false}
@@ -442,22 +479,26 @@ export function BlockInspector({
 
         {block.type === "text" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-req-${block.id}`}>Request</label>
-            <select
-              id={`bi-req-${block.id}`}
-              value={block.callId ?? ""}
-              onChange={(e) => onBlock({ ...block, callId: e.target.value || undefined })}
+            <Label className="bi-label" htmlFor={`bi-req-${block.id}`}>Request</Label>
+            <Select
+              value={block.callId || NONE_VALUE}
+              onValueChange={(v) => onBlock({ ...block, callId: v === NONE_VALUE ? undefined : v })}
             >
-              <option value="">Choose a request</option>
-              {readCalls.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-            <label className="bi-label" htmlFor={`bi-pat-${block.id}`}>Pattern</label>
-            <input
+              <SelectTrigger id={`bi-req-${block.id}`} size="sm">
+                <SelectValue>{readCalls.find((c) => c.id === block.callId)?.name ?? "Choose a request"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_VALUE}>Choose a request</SelectItem>
+                {readCalls.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Label className="bi-label" htmlFor={`bi-pat-${block.id}`}>Pattern</Label>
+            <Input
               id={`bi-pat-${block.id}`}
               type="text"
-              className="mono"
+              className="mono h-7 text-xs"
               value={block.pattern ?? ""}
               placeholder="Whole response"
               spellCheck={false}
@@ -468,17 +509,21 @@ export function BlockInspector({
 
         {block.type === "image" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-req-${block.id}`}>Request</label>
-            <select
-              id={`bi-req-${block.id}`}
-              value={block.callId ?? ""}
-              onChange={(e) => onBlock({ ...block, callId: e.target.value || undefined })}
+            <Label className="bi-label" htmlFor={`bi-req-${block.id}`}>Request</Label>
+            <Select
+              value={block.callId || NONE_VALUE}
+              onValueChange={(v) => onBlock({ ...block, callId: v === NONE_VALUE ? undefined : v })}
             >
-              <option value="">Choose a request</option>
-              {readCalls.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+              <SelectTrigger id={`bi-req-${block.id}`} size="sm">
+                <SelectValue>{readCalls.find((c) => c.id === block.callId)?.name ?? "Choose a request"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_VALUE}>Choose a request</SelectItem>
+                {readCalls.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
 
@@ -491,51 +536,65 @@ export function BlockInspector({
 
         {block.type === "note" && (
           <div className="bi-note">
-            <label className="field small">
+            <Label className="field small flex-col items-stretch gap-1">
               Note text
-              <textarea
+              <Textarea
                 rows={3}
                 value={block.text ?? ""}
                 placeholder="Write a short note or tip"
                 onChange={(e) => onBlock({ ...block, text: e.target.value })}
               />
-            </label>
+            </Label>
           </div>
         )}
 
         {block.type === "input" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-inp-${block.id}`}>Input</label>
-            <select
-              id={`bi-inp-${block.id}`}
-              value={block.inputName ?? ""}
-              onChange={(e) => onBlock({ ...block, inputName: e.target.value || undefined })}
+            <Label className="bi-label" htmlFor={`bi-inp-${block.id}`}>Input</Label>
+            <Select
+              value={block.inputName || NONE_VALUE}
+              onValueChange={(v) => onBlock({ ...block, inputName: v === NONE_VALUE ? undefined : v })}
             >
-              <option value="">Choose an input</option>
-              {tool.inputs.map((i) => (
-                <option key={i.name} value={i.name}>{i.label || i.name}</option>
-              ))}
-            </select>
+              <SelectTrigger id={`bi-inp-${block.id}`} size="sm">
+                <SelectValue>
+                  {(() => {
+                    const inp = tool.inputs.find((i) => i.name === block.inputName);
+                    return inp ? inp.label || inp.name : "Choose an input";
+                  })()}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_VALUE}>Choose an input</SelectItem>
+                {tool.inputs.map((i) => (
+                  <SelectItem key={i.name} value={i.name}>{i.label || i.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         )}
 
         {block.type === "action" && (
           <div className="bi-grid">
-            <label className="bi-label" htmlFor={`bi-act-${block.id}`}>Request</label>
-            <select
-              id={`bi-act-${block.id}`}
-              value={block.callId ?? ""}
-              onChange={(e) => onBlock({ ...block, callId: e.target.value || undefined })}
+            <Label className="bi-label" htmlFor={`bi-act-${block.id}`}>Request</Label>
+            <Select
+              value={block.callId || NONE_VALUE}
+              onValueChange={(v) => onBlock({ ...block, callId: v === NONE_VALUE ? undefined : v })}
             >
-              <option value="">Choose a write call</option>
-              {writeCalls.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-            <label className="bi-label" htmlFor={`bi-confirm-${block.id}`}>Ask first</label>
-            <input
+              <SelectTrigger id={`bi-act-${block.id}`} size="sm">
+                <SelectValue>{writeCalls.find((c) => c.id === block.callId)?.name ?? "Choose a write call"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_VALUE}>Choose a write call</SelectItem>
+                {writeCalls.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Label className="bi-label" htmlFor={`bi-confirm-${block.id}`}>Ask first</Label>
+            <Input
               id={`bi-confirm-${block.id}`}
               type="text"
+              className="h-7 text-xs"
               value={block.text ?? ""}
               placeholder="Optional confirmation text"
               onChange={(e) => onBlock({ ...block, text: e.target.value })}
@@ -550,16 +609,17 @@ export function BlockInspector({
         )}
       </div>
 
+      <Separator className="my-1" />
       <div className="bi-foot">
-        <button type="button" className="link-btn small" onClick={onAddButton}>
+        <Button type="button" variant="link" size="xs" className="link-btn small" onClick={onAddButton}>
           Add a button
-        </button>
-        <button type="button" className="link-btn small" onClick={onMore}>
+        </Button>
+        <Button type="button" variant="link" size="xs" className="link-btn small" onClick={onMore}>
           More
-        </button>
-        <button type="button" className="link-btn small bi-remove" onClick={onRemove}>
+        </Button>
+        <Button type="button" variant="link" size="xs" className="link-btn small bi-remove" onClick={onRemove}>
           Remove
-        </button>
+        </Button>
       </div>
     </div>,
     document.body,

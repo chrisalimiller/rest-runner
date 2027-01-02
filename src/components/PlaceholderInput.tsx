@@ -1,4 +1,6 @@
 import { useRef } from "react";
+import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 import { splitPlaceholders } from "../lib/requestSummary";
 import type { Vars } from "../lib/template";
 import { usePlaceholderHover } from "./variables/usePlaceholderHover";
@@ -22,7 +24,7 @@ export function PlaceholderInput({ value, onChange, vars, className, onKeyDown, 
     if (mirror.current) mirror.current.scrollLeft = e.currentTarget.scrollLeft;
   };
   return (
-    <div ref={hover.root} className={`ph-input ${marked ? "marked" : ""} ${hover.over ? "hover-var" : ""}`}>
+    <div ref={hover.root} className={cn("ph-input relative", marked && "marked", hover.over && "hover-var")}>
       {marked && (
         <div className="ph-mirror" ref={mirror} aria-hidden>
           {splitPlaceholders(value, vars).map((p, i) =>
@@ -36,7 +38,11 @@ export function PlaceholderInput({ value, onChange, vars, className, onKeyDown, 
           )}
         </div>
       )}
-      <input {...rest} className={className} value={value} onChange={(e) => onChange(e.target.value)} 
+      <Input
+        {...rest}
+        className={className}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
         onScroll={syncScroll}
         onKeyUp={syncScroll}
         onSelect={syncScroll}

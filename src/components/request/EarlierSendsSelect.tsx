@@ -1,7 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { earlierSendLabel, earlierSendTone, sendTooltip, whenLabel, type EarlierSend } from "../../lib/earlierSends";
-import { moveIndex } from "../../lib/listbox";
-import { ExitDiv } from "../ExitDiv";
 import type { HistoryEntry } from "../../lib/types";
 
 interface Props {
@@ -21,51 +30,18 @@ interface Props {
 const idOf = (item: EarlierSend) => (item.kind === "send" ? item.entry.id : item.run.id);
 
 /**
- * The pill at the end of the response status field: "Latest ▾" or "11m ago ▾". Opens a listbox of this request's
- * earlier sends and runs of its rows, built like the method dropdown at the other end of the URL bar.
+ * The pill at the end of the response status field: "Latest ▾" or "11m ago ▾". Opens a popover listbox of this request's
+ * earlier sends and runs of its rows.
  */
 export function EarlierSendsSelect({ items, currentId, envName, history, hasMore, onShowMore, onOpen }: Props) {
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
-  /** The oldest send when older ones were asked for. The first one after it becomes active. */
-  const oldest = useRef<string | null>(null);
   const id = useId();
+  const command = useRef<HTMLDivElement>(null);
   const now = new Date();
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const option = document.getElementById(`${id}-${active}`);
-    const list = option?.parentElement;
-    if (!option || !list) return;
-    const bottom = option.offsetTop + option.offsetHeight;
-    if (option.offsetTop < list.scrollTop) list.scrollTop = active === 0 ? 0 : option.offsetTop;
-    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
-  }, [open, active, id]);
-
-  useLayoutEffect(() => {
-    if (!open || !oldest.current) return;
-    const last = items.findIndex((it) => idOf(it) === oldest.current);
-    const next = items.findIndex((it, i) => i > last && it.kind === "send");
-    if (next < 0) return;
-    oldest.current = null;
-    setActive(next);
-  }, [items, open]);
 
   if (items.length === 0) return null;
 
   const showsMore = !!hasMore && !!onShowMore;
-  const count = items.length + (showsMore ? 1 : 0);
-  const activeAt = Math.min(active, count - 1);
   const current = items.findIndex((it) => it.kind === "send" && it.entry.id === currentId);
   const text = current === 0 ? "Latest" : current > 0 ? whenLabel(items[current].at, now, true) : `${items.length}${hasMore ? "+" : ""} earlier`;
   const dotTone = current >= 0 ? earlierSendTone(items[current]) : earlierSendTone(items[0]);
@@ -83,106 +59,81 @@ export function EarlierSendsSelect({ items, currentId, envName, history, hasMore
     }
   }
 
-  const moveTo = (i: number) => {
-    oldest.current = null;
-    setActive(i);
-  };
-  const show = () => {
-    moveTo(Math.max(0, current));
-    setOpen(true);
-  };
-  const choose = (i: number) => {
-    if (i === items.length) {
-      const last = items.filter((it) => it.kind === "send").at(-1);
-      oldest.current = last ? idOf(last) : null;
-      onShowMore?.();
-      return;
-    }
-    setOpen(false);
-    onOpen(items[i]);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === "Escape" && open) {
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      return;
-    }
-    if (e.key === "Tab") return setOpen(false);
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      if (!open) show();
-      else choose(activeAt);
-      return;
-    }
-    const next = moveIndex(open ? activeAt : Math.max(0, current), e.key, open ? count : items.length);
-    if (next !== null) {
-      e.preventDefault();
-      if (open) moveTo(next);
-      else show();
-    }
-  };
-
   return (
-    <div ref={root} className="earlier-select">
-      <button
-        type="button"
-        role="combobox"
-        className="earlier-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={`${id}-list`}
-        aria-activedescendant={open ? `${id}-${activeAt}` : undefined}
-        aria-label="Earlier sends of this request"
-        title="Earlier sends of this request"
-        onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={onKeyDown}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-label="Earlier sends of this request"
+          title="Earlier sends of this request"
+          className="earlier-trigger px-2 text-foreground tabular-nums"
+        >
+          <i className={`send-dot tone-${dotTone}`} aria-hidden />
+          <span>{text}</span>
+          <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={4}
+        // There is no search field: the list itself takes the keyboard.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          command.current?.focus();
+        }}
+        className="w-[min(320px,calc(100vw-24px))] max-h-[340px] p-0 overflow-hidden"
       >
-        <i className={`send-dot tone-${dotTone}`} aria-hidden />
-        <span>{text}</span>
-        <span className="earlier-caret" aria-hidden />
-      </button>
-      {open && (
-        <ExitDiv id={`${id}-list`} role="listbox" className="earlier-list-popup rr-pop rr-pop-tr" aria-label="Earlier sends of this request">
-          <div className="earlier-list-head">Sends of this request</div>
-          {items.map((item, i) => (
-            <div
-              key={idOf(item)}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === current}
-              className={`earlier-option ${i === activeAt ? "active" : ""} ${i === current ? "current" : ""}`}
-              title={
-                item.kind === "send"
-                  ? sendTooltip(item.entry, prevSendById.has(item.entry.id) ? [item.entry, prevSendById.get(item.entry.id)!] : [item.entry])
-                  : `Open the run of the rows from ${item.run.csvName}`
-              }
-              onMouseEnter={() => moveTo(i)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(i)}
-            >
-              <i className={`send-dot tone-${earlierSendTone(item)}`} aria-hidden />
-              <span className="earlier-option-label">{earlierSendLabel(item, now, envName)}</span>
-              {i === 0 && <span className="earlier-option-tag">Latest</span>}
-            </div>
-          ))}
-          {showsMore && (
-            <div
-              key="more"
-              id={`${id}-${items.length}`}
-              role="option"
-              aria-selected={false}
-              className={`earlier-more ${activeAt === items.length ? "active" : ""}`}
-              onMouseEnter={() => setActive(items.length)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(items.length)}
-            >
-              Show older sends
-            </div>
-          )}
-        </ExitDiv>
-      )}
-    </div>
+        <Command ref={command} shouldFilter={false}>
+          <CommandList id={`${id}-list`} className="max-h-[320px]" aria-label="Earlier sends of this request">
+            <CommandGroup heading="Sends of this request">
+              {items.map((item, i) => (
+                <CommandItem
+                  key={idOf(item)}
+                  value={idOf(item)}
+                  className={`flex items-center gap-2 text-xs ${i === current ? "font-medium" : ""}`}
+                  title={
+                    item.kind === "send"
+                      ? sendTooltip(item.entry, prevSendById.has(item.entry.id) ? [item.entry, prevSendById.get(item.entry.id)!] : [item.entry])
+                      : `Open the run of the rows from ${item.run.csvName}`
+                  }
+                  onSelect={() => {
+                    setOpen(false);
+                    onOpen(item);
+                  }}
+                >
+                  <i className={`send-dot tone-${earlierSendTone(item)}`} aria-hidden />
+                  <span className="flex-1 min-w-0 truncate">{earlierSendLabel(item, now, envName)}</span>
+                  {i === 0 && (
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                      Latest
+                    </Badge>
+                  )}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+            {showsMore && (
+              <>
+                <CommandSeparator />
+                <CommandGroup>
+                  <CommandItem
+                    value="__more__"
+                    className="justify-center text-xs text-muted-foreground"
+                    onSelect={() => onShowMore?.()}
+                  >
+                    Show older sends
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

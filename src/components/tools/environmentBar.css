@@ -17,8 +17,12 @@
 
 .env-follow {
   justify-content: space-between;
-  border-top: 1px solid var(--border-muted);
-  color: var(--muted);
+  background: transparent;
+  border-top: 0;
+  border-bottom: 1px solid #30363d;
+  padding: 4px 20px 6px;
+  font-size: var(--fs-sm);
+  color: #8b949e;
 }
 
 .env-follow-name {
@@ -34,8 +38,8 @@
 .env-strip {
   gap: 8px 12px;
   padding-block: 8px;
-  border-block: 1px solid var(--lock);
-  background: color-mix(in srgb, var(--lock) 16%, var(--bg));
+  border-block: 1px solid color-mix(in srgb, var(--lock) 28%, var(--border-muted));
+  background: color-mix(in srgb, var(--lock) 8%, var(--bg));
 }
 
 .env-strip-icon {
@@ -121,5 +125,5 @@
 }
 
 .tool-head .env-bar {
-  margin: 8px -20px 0;
+  margin: 4px -20px 0;
 }

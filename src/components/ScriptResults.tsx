@@ -1,3 +1,5 @@
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { currentMasker } from "../lib/secrets";
 import { summarizeScripts, testsBadge, type ScriptRunLike } from "../lib/scriptSummary";
 import type { Vars } from "../lib/template";
@@ -19,7 +21,12 @@ export function scriptsTabLabel(_run?: ScriptRun | null): string {
 export function ScriptsBadge({ run }: { run: ScriptRun | null | undefined }) {
   const label = testsBadge(run);
   if (!label) return null;
-  return <span className={`tab-badge ${summarizeScripts(run).failed ? "bad" : "ok"}`}>{label}</span>;
+  const failed = summarizeScripts(run).failed;
+  return (
+    <Badge variant={failed ? "destructive" : "success"} className={`tab-badge ${failed ? "bad" : "ok"} px-1.5 py-0 text-[10px]`}>
+      {label}
+    </Badge>
+  );
 }
 
 /**
@@ -33,7 +40,7 @@ export function ScriptResults({ run, vars }: { run: ScriptRun; vars?: Vars }) {
   const names = Object.keys(shown);
   const ms = (phase: string) => (phase === "Pre-request" ? run.pre : run.post)?.durationMs;
   return (
-    <div className="script-results">
+    <div className="script-results space-y-4">
       {s.errors.map((e) => (
         <div key={e.phase} className={e.stopped ? "notice" : "error-box"}>
           <strong>{e.phase} script {e.stopped ? "stopped." : "error."}</strong>
@@ -41,53 +48,62 @@ export function ScriptResults({ run, vars }: { run: ScriptRun; vars?: Vars }) {
         </div>
       ))}
 
-      <h4>
-        Tests{" "}
-        <span className="muted small">
-          {s.total ? `${s.passed} of ${s.total} passed` : "none: use rr.test(name, fn) in a script"}
-        </span>
-      </h4>
-      {s.tests.length > 0 && (
-        <ul className="script-tests">
-          {s.tests.map((t, i) => (
-            <li key={`${t.phase}-${t.name}-${i}`}>
-              <span className={`pill ${t.passed ? "ok" : "bad"}`}>{t.passed ? "Pass" : "Fail"}</span> {t.name}
-              <span className="muted small"> · {t.phase.toLowerCase()}</span>
-              {t.error && <span className="muted"> · {t.error}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h4>{vars ? "Script variables afterwards" : "Variables set"}</h4>
-      {names.length ? (
-        <table className="kv readonly">
-          <tbody>
-            {names.map((n) => (
-              <tr key={n}>
-                <td>{n}</td>
-                <td>{mask(shown[n])}</td>
-              </tr>
+      <section className="script-section">
+        <h4>
+          Tests{" "}
+          <span className="muted small font-normal">
+            {s.total ? `${s.passed} of ${s.total} passed` : "none: use rr.test(name, fn) in a script"}
+          </span>
+        </h4>
+        {s.tests.length > 0 && (
+          <ul className="script-tests">
+            {s.tests.map((t, i) => (
+              <li key={`${t.phase}-${t.name}-${i}`} className="flex flex-wrap items-center gap-1.5">
+                <Badge variant={t.passed ? "success" : "destructive"} className={`pill ${t.passed ? "ok" : "bad"}`}>
+                  {t.passed ? "Pass" : "Fail"}
+                </Badge>
+                <span>{t.name}</span>
+                <span className="muted small"> · {t.phase.toLowerCase()}</span>
+                {t.error && <span className="muted"> · {t.error}</span>}
+              </li>
             ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted small">None</p>
-      )}
+          </ul>
+        )}
+      </section>
 
-      <h4>Console</h4>
-      {s.logs.length ? (
-        s.logs.map((l) => (
-          <div key={l.phase} className="script-result">
-            <span className="muted small">
-              {l.phase} script{ms(l.phase) !== undefined ? ` (${ms(l.phase)} ms)` : ""}
-            </span>
-            <pre className="code-view script-log">{mask(l.lines.join("\n"))}</pre>
-          </div>
-        ))
-      ) : (
-        <p className="muted small">No console output.</p>
-      )}
+      <section className="script-section border-t border-[var(--border-hairline)] pt-3">
+        <h4>{vars ? "Script variables afterwards" : "Variables set"}</h4>
+        {names.length ? (
+          <Table className="kv readonly">
+            <TableBody>
+              {names.map((n) => (
+                <TableRow key={n}>
+                  <TableCell className="w-[34%] font-mono text-xs text-muted-foreground">{n}</TableCell>
+                  <TableCell className="font-mono text-xs text-foreground">{mask(shown[n])}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <p className="muted small">None</p>
+        )}
+      </section>
+
+      <section className="script-section border-t border-[var(--border-hairline)] pt-3">
+        <h4>Console</h4>
+        {s.logs.length ? (
+          s.logs.map((l) => (
+            <div key={l.phase} className="script-result">
+              <span className="muted small">
+                {l.phase} script{ms(l.phase) !== undefined ? ` (${ms(l.phase)} ms)` : ""}
+              </span>
+              <pre className="code-view script-log rounded-md border border-border bg-card">{mask(l.lines.join("\n"))}</pre>
+            </div>
+          ))
+        ) : (
+          <p className="muted small">No console output.</p>
+        )}
+      </section>
     </div>
   );
 }

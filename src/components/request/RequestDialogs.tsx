@@ -1,15 +1,24 @@
 import { ExampleDialog, MoveDialog, SaveRequestDialog } from "../CollectionDialogs";
 import { CurlImportDialog } from "./CurlImportDialog";
 import {
-canMove, exampleContent, move, requestNode, type Destination
+  canMove, exampleContent, move, requestNode, type Destination
 } from "../../lib/collections";
 import { redactForStorage } from "../../lib/redactStorage";
 import { useLibrary } from "../../lib/library/libraryStore";
 import { distinctUsedItems, formatDeleteUsedWarning } from "../../lib/library/usedBy";
-import { FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
-import { Modal } from "../shell/Modal";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-updateTabDef
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { FlowsIcon, TestingIcon, ToolsIcon } from "../shell/Icons";
+import {
+  updateTabDef
 } from "../../lib/library/tabs";
 import { planExample, planInsert, resolveDest } from "../../lib/requestSaves";
 import "../panelsSidebarMotion.css";
@@ -64,75 +73,79 @@ export function RequestDialogs({ requests }: { requests: Requests }) {
         />
       )}
       {dialog?.type === "delete-many" && (
-        <Modal label={`Delete ${dialog.kind}`} onClose={() => setDialog(null)} className="small-modal">
-          <div className="modal-head">
-            <h3>Delete {dialog.action.label}?</h3>
-          </div>
-          <div className="dialog-body">
-            <p>
-              This {dialog.kind} and the {dialog.count} requests in it will be deleted. You can undo it from the message that appears for a few seconds.
-            </p>
-          </div>
-          <div className="modal-foot">
-            <button className="secondary" onClick={() => setDialog(null)} autoFocus>
-              Cancel
-            </button>
-            <span className="flex-gap" />
-            <button
-              className="secondary danger"
-              onClick={() => {
-                const a = dialog.action;
-                setDialog(null);
-                requestDelete(a, true);
-              }}
-            >
-              Delete {dialog.count} requests
-            </button>
-          </div>
-        </Modal>
+        <Dialog open onOpenChange={(open) => !open && setDialog(null)}>
+          <DialogContent className="sm:max-w-[440px]" aria-label={`Delete ${dialog.kind}`}>
+            <DialogHeader>
+              <DialogTitle>Delete {dialog.action.label}?</DialogTitle>
+              <DialogDescription>
+                This {dialog.kind} and the {dialog.count} requests in it will be deleted. You can undo it from the message that appears for a few seconds.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDialog(null)} autoFocus>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  const a = dialog.action;
+                  setDialog(null);
+                  requestDelete(a, true);
+                }}
+              >
+                Delete {dialog.count} requests
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {dialog?.type === "delete-used" && (
-        <Modal label="Delete used request" onClose={() => setDialog(null)} className="small-modal">
-          <div className="modal-head">
-            <h3>Delete {dialog.action.label}?</h3>
-          </div>
-          <div className="dialog-body">
-            <p>{formatDeleteUsedWarning(dialog.uses, dialog.rows)}</p>
-            <ul className="delete-used-list">
+        <Dialog open onOpenChange={(open) => !open && setDialog(null)}>
+          <DialogContent className="sm:max-w-[460px]" aria-label="Delete used request">
+            <DialogHeader>
+              <DialogTitle>Delete {dialog.action.label}?</DialogTitle>
+              <DialogDescription>
+                {formatDeleteUsedWarning(dialog.uses, dialog.rows)}
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="delete-used-list m-0">
               {distinctUsedItems(dialog.uses).map((item) => (
                 <li key={`${item.kind}:${item.id}`}>
                   {item.kind === "suite" ? (
-                    <TestingIcon size={13} className="where-used-icon" />
+                    <TestingIcon size={13} className="shrink-0 text-muted-foreground" />
                   ) : item.kind === "flow" ? (
-                    <FlowsIcon size={13} className="where-used-icon" />
+                    <FlowsIcon size={13} className="shrink-0 text-muted-foreground" />
                   ) : (
-                    <ToolsIcon size={13} className="where-used-icon" />
+                    <ToolsIcon size={13} className="shrink-0 text-muted-foreground" />
                   )}
                   <span className="delete-used-name" title={item.name}>
                     {item.name}
                   </span>
-                  {item.projectName && <span className="where-used-project">{item.projectName}</span>}
+                  {item.projectName && (
+                    <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">
+                      {item.projectName}
+                    </Badge>
+                  )}
                 </li>
               ))}
             </ul>
-          </div>
-          <div className="modal-foot">
-            <button className="secondary" onClick={() => setDialog(null)} autoFocus>
-              Cancel
-            </button>
-            <span className="flex-gap" />
-            <button
-              className="secondary danger"
-              onClick={() => {
-                const a = dialog.action;
-                setDialog(null);
-                deleteNow(a);
-              }}
-            >
-              Delete anyway
-            </button>
-          </div>
-        </Modal>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDialog(null)} autoFocus>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  const a = dialog.action;
+                  setDialog(null);
+                  deleteNow(a);
+                }}
+              >
+                Delete anyway
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
       {dialog?.type === "move" && (
         <MoveDialog

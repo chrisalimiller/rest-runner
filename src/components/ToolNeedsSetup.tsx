@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { CheckIcon } from "./shell/Icons";
+import { Check } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RevealButton } from "./shell/RevealButton";
 import type { Environment } from "../lib/environments";
 import { setupEnvironment, type ToolSetup } from "../lib/importFlow";
@@ -59,56 +63,61 @@ export function ToolNeedsSetup({ toolName, environment, needs, environments, imp
       <p className="imp-needs-line">This tool needs: {describeNeeds(needs)}</p>
       <p className="small muted">{changesLock ? "The tool will lock to the selected environment." : lock ? `The file locks this tool to ${lock}.` : "The tool will follow the app environment unless you choose another environment."}</p>
       <div className="dlg-field">
-        <label className="dlg-field-label" htmlFor="imp-needs-env">
+        <Label className="dlg-field-label" htmlFor="imp-needs-env">
           Environment
-        </label>
-        <select id="imp-needs-env" value={choice} disabled={disabled} onChange={(e) => pick(e.target.value)}>
-          {incoming && <option value={FILE_LOCK}>{incoming.name || "(unnamed)"} (imported)</option>}
-          {environments.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name || "(unnamed)"}
-            </option>
-          ))}
-          <option value={NEW}>New environment…</option>
-          <option value={NONE}>None: import the tool as it is</option>
-        </select>
+        </Label>
+        <Select value={choice} disabled={disabled} onValueChange={pick}>
+          <SelectTrigger id="imp-needs-env">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {incoming && <SelectItem value={FILE_LOCK}>{incoming.name || "(unnamed)"} (imported)</SelectItem>}
+            {environments.map((e) => (
+              <SelectItem key={e.id} value={e.id}>
+                {e.name || "(unnamed)"}
+              </SelectItem>
+            ))}
+            <SelectItem value={NEW}>New environment…</SelectItem>
+            <SelectItem value={NONE}>None: import the tool as it is</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {!usingImportedLock && target.kind === "new" && (
         <div className="dlg-field">
-          <label className="dlg-field-label" htmlFor="imp-needs-name">
+          <Label className="dlg-field-label" htmlFor="imp-needs-name">
             Name
-          </label>
-          <input id="imp-needs-name" type="text" value={target.name} disabled={disabled} onChange={(e) => onChange({ ...setup, target: { kind: "new", name: e.target.value } })} />
+          </Label>
+          <Input id="imp-needs-name" type="text" value={target.name} disabled={disabled} onChange={(e) => onChange({ ...setup, target: { kind: "new", name: e.target.value } })} />
         </div>
       )}
-      <table className="dlg-table" aria-label="Variables this tool needs">
-        <thead>
-          <tr>
-            <th style={{ width: "34%" }}>Variable</th>
-            <th>{setting ? "Value" : "Status"}</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table className="dlg-table" aria-label="Variables this tool needs">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead style={{ width: "34%" }}>Variable</TableHead>
+            <TableHead>{setting ? "Value" : "Status"}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {needs.map((n) => {
             const secret = n.secret || looksSecret(n.name);
             const defined = isDefinedIn(env, n.name);
             const label = `${n.name}${secret ? " (secret)" : ""}`;
             return (
-              <tr key={n.name}>
-                <td>
+              <TableRow key={n.name}>
+                <TableCell>
                   <span className="dlg-static mono" title={n.usedBy.length ? `Used by ${n.usedBy.join(", ")}` : undefined}>
                     {label}
                   </span>
-                </td>
-                <td>
+                </TableCell>
+                <TableCell>
                   {defined ? (
-                    <span className="imp-needs-state">
-                      <CheckIcon size={12} />
+                    <span className="imp-needs-state inline-flex items-center gap-1 text-xs text-success">
+                      <Check className="size-3" />
                       Already in {env?.name || "this environment"}
                     </span>
                   ) : setting ? (
-                    <span className="imp-needs-value">
-                      <input
+                    <span className="imp-needs-value flex items-center gap-1">
+                      <Input
                         type={secret && !shown.has(n.name) ? "password" : "text"}
                         value={setup.values[n.name] ?? ""}
                         disabled={disabled}
@@ -117,18 +126,19 @@ export function ToolNeedsSetup({ toolName, environment, needs, environments, imp
                         spellCheck={false}
                         aria-label={`Value of ${n.name}`}
                         onChange={(e) => setValue(n.name, e.target.value)}
+                        className="h-7 font-mono text-xs"
                       />
                       {secret && <RevealButton shown={shown.has(n.name)} onToggle={() => toggle(n.name)} subject={n.name} />}
                     </span>
                   ) : (
-                    <span className="imp-needs-state missing">Not set up</span>
+                    <span className="imp-needs-state missing text-xs text-warning">Not set up</span>
                   )}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             );
           })}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {setting && missing.length > 0 && (
         <p className="dlg-hint">
           {missing.length === 1 ? "A value left empty is not added." : "Values left empty are not added."} Secrets go to the system keychain, not into the file or plain storage.

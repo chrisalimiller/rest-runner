@@ -1,5 +1,8 @@
-import { storedSecrets } from "../../lib/secrets";
 import { useMemo, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { storedSecrets } from "../../lib/secrets";
 import { formatMs, whenLabel } from "../../lib/earlierSends";
 import { saveTextFile } from "../../lib/saveFile";
 import { groupFailures, type FailureGroup } from "../../lib/testing/testReport";
@@ -87,9 +90,9 @@ export function LastRunPanel({ suiteId, hidden, live, run, currentEnvironment, o
     <aside className="last-run" aria-label="Last run">
       <div className="last-run-head">
         <span className="section-title" title={formatDateTime(run.startedAt)}>Last run · {whenLabel(run.startedAt)}</span>
-        <button className="link-btn small" onClick={() => onOpenReport(run.id)}>
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onOpenReport(run.id)}>
           Open report
-        </button>
+        </Button>
       </div>
       <div className="last-run-head">
         <span className="muted small last-run-source">
@@ -108,26 +111,32 @@ export function LastRunPanel({ suiteId, hidden, live, run, currentEnvironment, o
         <span className="pass" style={{ width: `${passPct}%` }} />
         <span className="fail" style={{ width: `${total ? 100 - passPct : 0}%` }} />
       </div>
-      {run.end !== "completed" && <p className="small warning">{run.broken ?? (run.end === "cancelled" ? "Stopped before the end." : run.results.some((r) => r.phase === "before" && !r.passed) ? "Setup failed, so the rows were not run." : "Stopped after a failure.")}</p>}
+      {run.end !== "completed" && (
+        <Alert variant="warning" className="py-2">
+          <AlertDescription className="text-xs">
+            {run.broken ?? (run.end === "cancelled" ? "Stopped before the end." : run.results.some((r) => r.phase === "before" && !r.passed) ? "Setup failed, so the rows were not run." : "Stopped after a failure.")}
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="stat-grid">
-        <div className="mini-stat">
+        <Card className="mini-stat gap-0.5 rounded-md border-border bg-card p-2 shadow-none">
           <span>Iterations</span>
           <b className="mono">{iterationsLabel(run)}</b>
-        </div>
-        <div className="mini-stat">
+        </Card>
+        <Card className="mini-stat gap-0.5 rounded-md border-border bg-card p-2 shadow-none">
           <span>Checks</span>
           <b className="mono">
             {run.checksPassed}/{checks}
           </b>
-        </div>
-        <div className="mini-stat">
+        </Card>
+        <Card className="mini-stat gap-0.5 rounded-md border-border bg-card p-2 shadow-none">
           <span>Avg time</span>
           <b className="mono">{formatMs(times.avgMs)}</b>
-        </div>
-        <div className="mini-stat">
+        </Card>
+        <Card className="mini-stat gap-0.5 rounded-md border-border bg-card p-2 shadow-none">
           <span>p95</span>
           <b className="mono">{formatMs(times.p95Ms)}</b>
-        </div>
+        </Card>
       </div>
       {groups.length > 0 && (
         <div className="failures">
@@ -136,33 +145,35 @@ export function LastRunPanel({ suiteId, hidden, live, run, currentEnvironment, o
             {groups.slice(0, SHOWN_GROUPS).map((g) => {
               const summary = groupSummary(g, run.iterations, run.csvName !== undefined);
               return (
-                <button
+                <Button
                   key={JSON.stringify([g.caseId, g.checkFilter])}
-                  className="failure-row failure-group"
+                  variant="ghost"
+                  size="sm"
+                  className="failure-row failure-group h-auto w-full justify-start whitespace-normal text-left font-normal"
                   onClick={() => onOpenReport(run.id, g.caseId, undefined, g.checkFilter)}
                   title={`${g.caseName} · ${g.checkName} · ${summary}`}
                 >
                   <span className="failure-case">{g.caseName}</span>
                   <span className="tone-bad failure-reason">{g.checkName}</span>
                   <span className="muted small failure-count">{summary}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
           {groups.length > SHOWN_GROUPS && (
-            <button className="link-btn small" onClick={() => onOpenReport(run.id)}>
+            <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onOpenReport(run.id)}>
               and {groups.length - SHOWN_GROUPS} more
-            </button>
+            </Button>
           )}
         </div>
       )}
       <div className="last-run-exports">
-        <button className="secondary" onClick={() => void exportReport("html")}>
+        <Button variant="secondary" size="sm" onClick={() => void exportReport("html")}>
           Export HTML
-        </button>
-        <button className="secondary" onClick={() => void exportReport("csv")}>
+        </Button>
+        <Button variant="secondary" size="sm" onClick={() => void exportReport("csv")}>
           Export CSV
-        </button>
+        </Button>
       </div>
       {message && <p className="small notice">{message}</p>}
     </aside>

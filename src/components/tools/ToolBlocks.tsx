@@ -1,4 +1,8 @@
 import { Fragment, memo, useCallback, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody as UiTableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import "../revealsMotion.css";
 import { requestPlaceholders } from "../../lib/request";
 import type { RequestLookup } from "../../lib/flows/flows";
@@ -219,26 +223,20 @@ export function ToolBoard({ tool, state, findRequest, actions: pageActions, widt
       {board.unsectioned && renderRows(board.unsectioned, "top")}
       {board.asTabs && activeSection ? (
         <div className="tool-tabs-wrap">
-          <div className="tabs tool-tabs" role="tablist" aria-label="Tool sections" ref={tabStripRef} onKeyDown={onTabKeyDown}>
-            {board.sections.map((entry, idx) => {
-              const isActive = entry.section.id === activeSection.section.id;
-              return (
-                <button
+          <Tabs variant="underline" value={activeSection.section.id} onValueChange={selectTab} className="w-full gap-0">
+            <TabsList className="tool-tabs" aria-label="Tool sections" ref={tabStripRef} onKeyDown={onTabKeyDown}>
+              {board.sections.map((entry, idx) => (
+                <TabsTrigger
                   key={entry.section.id}
-                  type="button"
+                  value={entry.section.id}
                   id={tabDomId(panelId, entry.section.id)}
-                  role="tab"
-                  aria-selected={isActive}
                   aria-controls={panelId}
-                  tabIndex={isActive ? 0 : -1}
-                  className={isActive ? "active" : ""}
-                  onClick={() => selectTab(entry.section.id)}
                 >
                   {sectionTitle(entry.section, idx)}
-                </button>
-              );
-            })}
-          </div>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <div id={panelId} role="tabpanel" aria-labelledby={tabDomId(panelId, activeSection.section.id)} tabIndex={0} className="tool-tabpanel">
             {renderRows(activeSection.rows, activeSection.section.id)}
           </div>
@@ -252,7 +250,7 @@ export function ToolBoard({ tool, state, findRequest, actions: pageActions, widt
           return (
             <div key={entry.section.id} className={`tool-section${isCollapsed ? " is-collapsed" : ""}`} role="region" aria-labelledby={headingId} data-section-id={entry.section.id}>
               <h3 id={headingId} className="tool-section-heading">
-                <button type="button" className="tool-section-toggle" aria-expanded={!isCollapsed} aria-controls={isCollapsed ? undefined : bodyId} onClick={() => toggleSection(entry.section.id)}>
+                <Button type="button" variant="ghost" size="sm" className="tool-section-toggle h-auto w-full justify-start gap-1.5 rounded-sm px-1 py-0.5 font-semibold" aria-expanded={!isCollapsed} aria-controls={isCollapsed ? undefined : bodyId} onClick={() => toggleSection(entry.section.id)}>
                   <span className={`tool-section-chev${isCollapsed ? " collapsed" : ""}`} aria-hidden="true">
                     <ChevronDownIcon size={13} />
                   </span>
@@ -262,7 +260,7 @@ export function ToolBoard({ tool, state, findRequest, actions: pageActions, widt
                       {count} {count === 1 ? "block" : "blocks"}
                     </span>
                   )}
-                </button>
+                </Button>
               </h3>
               {!isCollapsed && (
                 <div id={bodyId} className="tool-section-body">
@@ -391,8 +389,10 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
           )}
           <ReusedLabel result={result} />
           {actions.onRefreshBlock && !edit && call && !state.viewing && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               className="icon-btn tool-block-refresh"
               aria-label={`Refresh ${title || "block"}`}
               title="Look this block up again"
@@ -400,7 +400,7 @@ function BlockCardView({ block, tool, state, findRequest, actions, edit, onRevea
               onClick={() => actions.onRefreshBlock?.(call.id)}
             >
               <RetryIcon />
-            </button>
+            </Button>
           )}
           {menu}
         </div>
@@ -512,9 +512,9 @@ function PickWait({ name, callId, listId, onRevealPick }: { name: string; callId
   return (
     <p className="small tool-waiting-pick" role="status">
       Waiting for a row in {name}.{" "}
-      <button type="button" className="link-btn" onClick={() => (onRevealPick ? onRevealPick(callId, listId) : focusPickTable(callId, listId))}>
+      <Button type="button" variant="link" size="xs" className="link-btn" onClick={() => (onRevealPick ? onRevealPick(callId, listId) : focusPickTable(callId, listId))}>
         Go to the table
-      </button>
+      </Button>
     </p>
   );
 }
@@ -574,8 +574,10 @@ function ActionBody({ block, call, title, hasRequest, state, actions, editing = 
   return (
     <section className="tool-block tool-action" data-block="action" data-state={writing ? "running" : (view?.kind ?? "idle")} aria-busy={writing}>
       <div className="tool-action-row">
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           className={`secondary tool-action-btn ${guarded ? "guarded" : ""}`}
           disabled={!editing && (!usable || !!actions.blocked || state.running || writing)}
           aria-disabled={editing ? true : undefined}
@@ -591,7 +593,7 @@ function ActionBody({ block, call, title, hasRequest, state, actions, editing = 
           }}
         >
           {writing ? sendingLabel : label}
-        </button>
+        </Button>
         {guarded && <span className="tool-action-env small">on {actions.guard?.name}</span>}
         {why && (
           <span className="muted small" role={editing && pressedEditing ? "status" : undefined}>
@@ -696,9 +698,9 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
           <p className={`small tool-problem-text ${view.missingRequest ? "tone-bad" : "tone-warn"}`}>{view.message}</p>
           {view.missingRequest && actions.onChooseRequest && (
             <div className="tool-problem-actions">
-              <button type="button" className="secondary" onClick={() => actions.onChooseRequest?.(block.id)}>
+              <Button type="button" variant="secondary" size="xs" className="secondary" onClick={() => actions.onChooseRequest?.(block.id)}>
                 Choose another request
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -739,9 +741,16 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
           <div className="tool-problem-actions">
             <RetryButton call={call} actions={actions} disabled={state.running} />
             {hasRequest && (
-              <button type="button" className="secondary" title="Open request" onClick={() => actions.onOpenRequest(call.requestId)}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="ghost-open-req block max-w-full overflow-hidden text-ellipsis whitespace-nowrap"
+                title="Open request"
+                onClick={() => actions.onOpenRequest(call.requestId)}
+              >
                 Open request
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -757,15 +766,17 @@ function BlockBody({ block, tool, call, result, view, state, actions, hasRequest
 function RetryButton({ call, actions, disabled }: { call: ToolCall; actions: BoardActions; disabled: boolean }) {
   const alone = actions.retryAlone?.(call.id) ?? false;
   return (
-    <button
+    <Button
       type="button"
+      variant="secondary"
+      size="xs"
       className="secondary tool-retry"
       onClick={() => actions.onRetry(call.id)}
       disabled={disabled}
       title={alone ? "Sends this call again" : "Runs the whole lookup again, so anything that depends on this call is refreshed too"}
     >
       {alone ? "Retry" : "Run lookup again"}
-    </button>
+    </Button>
   );
 }
 
@@ -806,28 +817,28 @@ function FieldTableView({ table }: { table: FieldTable }) {
   const shown = ids.map((i) => table.rows[i]);
   return (
     <div className="tool-field-rows">
-      <table>
-        <thead>
-          <tr>
+      <Table>
+        <TableHeader>
+          <TableRow>
             {table.columns.map((c, i) => (
-              <th key={i}>{c}</th>
+              <TableHead key={i}>{c}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <UiTableBody>
           {shown.map((r, ri) => (
-            <tr key={ri}>
+            <TableRow key={ri}>
               {r.map((c, ci) => (
-                <td key={ci}>{c}</td>
+                <TableCell key={ci}>{c}</TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </UiTableBody>
+      </Table>
       {left > 0 && (
-        <button type="button" className="link-btn small tool-show-more" onClick={() => setCount(showMore(count))}>
+        <Button type="button" variant="link" size="xs" className="link-btn small tool-show-more" onClick={() => setCount(showMore(count))}>
           {moreLabel(left)}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -983,7 +994,7 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
       {picking && <p className="small tool-pick-note">Pick a row. The calls that need it are waiting.</p>}
       {filterable && (
         <div className="tool-table-filter">
-          <input className="search" type="search" placeholder="Filter rows" aria-label={`Filter ${label} rows`} value={tableState.query} onChange={(e) => setTableState(setQuery(tableState, e.target.value))} />
+          <Input className="search h-7 max-w-xs text-xs" type="search" placeholder="Filter rows" aria-label={`Filter ${label} rows`} value={tableState.query} onChange={(e) => setTableState(setQuery(tableState, e.target.value))} />
           {q !== "" && (
             <span className="muted small" role="status">
               {order.length} of {t.rows.length}
@@ -992,30 +1003,30 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
         </div>
       )}
       <div className="tool-table-scroll">
-        <table className={`tool-table${selectable ? " selectable" : ""}`} role={isPick ? "radiogroup" : undefined} aria-label={isPick ? `${label}: choose a row` : undefined}>
-          <thead>
-            <tr role={isPick ? "presentation" : undefined}>
+        <Table className={`tool-table${selectable ? " selectable" : ""}`} role={isPick ? "radiogroup" : undefined} aria-label={isPick ? `${label}: choose a row` : undefined}>
+          <TableHeader>
+            <TableRow role={isPick ? "presentation" : undefined}>
               {t.columns.map((c, i) => (
-                <th key={i} scope="col" aria-sort={ariaSort(tableState, i)}>
-                  <button type="button" className="tool-th-sort" onClick={() => setTableState(cycleSort(tableState, i))}>
+                <TableHead key={i} scope="col" aria-sort={ariaSort(tableState, i)}>
+                  <Button type="button" variant="ghost" size="xs" className="tool-th-sort h-auto px-0 py-0 text-[11px] font-medium hover:bg-transparent" onClick={() => setTableState(cycleSort(tableState, i))}>
                     {c}
                     <span className="tool-sort-mark" aria-hidden="true">
                       {tableState.sort?.column === i ? (tableState.sort.dir === "asc" ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />) : null}
                     </span>
-                  </button>
+                  </Button>
                   {edit && <FieldEdit block={block} index={columnFields[i]} kind="column" edit={edit} />}
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <UiTableBody>
             {visible.map((ri) => {
               const hasDetail = expandable && t.lazyDetails!.has(ri);
               const isOpen = hasDetail && open.has(ri);
               const detail = isOpen ? t.lazyDetails!.get(ri) : undefined;
               return (
                 <Fragment key={ri}>
-                  <tr
+                  <TableRow
                     ref={(el) => {
                       rowRefs.current[ri] = el;
                     }}
@@ -1029,13 +1040,15 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
                     onKeyDown={selectable ? (e) => onKeyDown(e, ri) : undefined}
                   >
                     {t.rows[ri].map((cell, ci) => (
-                      <td key={ci} className={t.cellStatus?.[ri]?.[ci] ? `tool-item-cell item-${t.cellStatus[ri][ci]!.kind}` : undefined}>
+                      <TableCell key={ci} className={t.cellStatus?.[ri]?.[ci] ? `tool-item-cell item-${t.cellStatus[ri][ci]!.kind}` : undefined}>
                         {ci === 0 && expandable ? (
                           <span className="tool-row-first">
                             {hasDetail ? (
-                              <button
+                              <Button
                                 type="button"
-                                className="tool-row-toggle"
+                                variant="ghost"
+                                size="icon-xs"
+                                className="tool-row-toggle size-5"
                                 aria-expanded={isOpen}
                                 aria-label={`${isOpen ? "Hide" : "Show"} details of ${cell}`}
                                 onClick={(e) => {
@@ -1051,7 +1064,7 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
                                 }}
                               >
                                 <span aria-hidden="true">{isOpen ? <ChevronDownIcon size={10} /> : <ChevronRightIcon size={10} />}</span>
-                              </button>
+                              </Button>
                             ) : (
                               <span className="tool-row-toggle-gap" aria-hidden="true" />
                             )}
@@ -1060,26 +1073,26 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
                         ) : (
                           cellContent(cell, t.cellStatus?.[ri]?.[ci] ?? null, t.marks?.[ri]?.[ci] ?? null, actions, state.running)
                         )}
-                      </td>
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                   {isOpen && detail && (
-                    <tr className="tool-row-detail" role={isPick ? "presentation" : undefined}>
-                      <td colSpan={Math.max(1, t.columns.length)} role={isPick ? "presentation" : undefined}>
+                    <TableRow className="tool-row-detail" role={isPick ? "presentation" : undefined}>
+                      <TableCell colSpan={Math.max(1, t.columns.length)} role={isPick ? "presentation" : undefined}>
                         <RowDetails detail={detail} />
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   )}
                 </Fragment>
               );
             })}
-          </tbody>
-        </table>
+          </UiTableBody>
+        </Table>
       </div>
       {left > 0 && (
-        <button type="button" className="secondary tool-show-more" onClick={() => setTableState({ ...tableState, shown: showMore(tableState.shown) })}>
+        <Button type="button" variant="secondary" size="xs" className="secondary tool-show-more" onClick={() => setTableState({ ...tableState, shown: showMore(tableState.shown) })}>
           {moreLabel(left)}
-        </button>
+        </Button>
       )}
       {order.length === 0 && <p className="muted small">No rows match "{q}".</p>}
       {t.notes?.map((n) => (
@@ -1088,9 +1101,9 @@ function TableBody({ block, tool, call, result, state, actions, ui, edit }: { bl
         </p>
       ))}
       {picking && (
-        <button type="button" className="secondary tool-pick-none" onClick={() => actions.onPick(call.id, null, listId)}>
+        <Button type="button" variant="secondary" size="xs" className="secondary tool-pick-none" onClick={() => actions.onPick(call.id, null, listId)}>
           Use none
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -1104,8 +1117,10 @@ function cellContent(cell: string, status: CellStatus | null, mark: CellMark | n
     <span className="tool-item-failed">
       <span className="tone-bad">{cell}</span>
       {actions.onRetryItem && (
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="xs"
           className="link-btn small"
           disabled={lookupRunning}
           title="Sends this item's request again"
@@ -1116,7 +1131,7 @@ function cellContent(cell: string, status: CellStatus | null, mark: CellMark | n
           onKeyDown={(e) => e.stopPropagation()}
         >
           Retry
-        </button>
+        </Button>
       )}
     </span>
   );
@@ -1128,30 +1143,30 @@ function EachBody({ tool, call, result, actions, state }: { tool: Tool; call: To
   const note = eachCapNote(perItemListName(tool, call), result);
   return (
     <div className="tool-each">
-      <table className="tool-table">
-        <thead>
-          <tr>
-            <th scope="col">Item</th>
-            <th scope="col">Result</th>
-            <th scope="col" />
-          </tr>
-        </thead>
-        <tbody>
+      <Table className="tool-table">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Item</TableHead>
+            <TableHead scope="col">Result</TableHead>
+            <TableHead scope="col" />
+          </TableRow>
+        </TableHeader>
+        <UiTableBody>
           {items.map((e) => (
-            <tr key={e.index}>
-              <td>{eachLabel(e)}</td>
-              <td className={eachFailed(e) ? "tone-bad" : e.state === "done" ? undefined : "muted"}>{eachStatusText(e)}</td>
-              <td>
+            <TableRow key={e.index}>
+              <TableCell>{eachLabel(e)}</TableCell>
+              <TableCell className={eachFailed(e) ? "tone-bad" : e.state === "done" ? undefined : "muted"}>{eachStatusText(e)}</TableCell>
+              <TableCell>
                 {eachFailed(e) && actions.onRetryItem && (
-                  <button type="button" className="link-btn small" disabled={state.running} onClick={() => actions.onRetryItem?.(call.id, e.index)}>
+                  <Button type="button" variant="link" size="xs" className="link-btn small" disabled={state.running} onClick={() => actions.onRetryItem?.(call.id, e.index)}>
                     Retry
-                  </button>
+                  </Button>
                 )}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </UiTableBody>
+      </Table>
       {note && <p className="small muted tool-each-note">{note}</p>}
     </div>
   );
@@ -1174,26 +1189,26 @@ function RowDetails({ detail }: { detail: RowDetail }) {
       {detail.tables.map((t, i) => (
         <div key={i} className="tool-row-inner">
           <p className="small muted">{t.name}</p>
-          <table className="tool-table">
-            <thead>
-              <tr>
+          <Table className="tool-table">
+            <TableHeader>
+              <TableRow>
                 {t.columns.map((c, ci) => (
-                  <th key={ci} scope="col">
+                  <TableHead key={ci} scope="col">
                     {c}
-                  </th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <UiTableBody>
               {t.rows.map((r, ri) => (
-                <tr key={ri}>
+                <TableRow key={ri}>
                   {r.map((c, ci) => (
-                    <td key={ci}>{c}</td>
+                    <TableCell key={ci}>{c}</TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </UiTableBody>
+          </Table>
           {t.more > 0 && <p className="small muted">and {t.more} more</p>}
         </div>
       ))}

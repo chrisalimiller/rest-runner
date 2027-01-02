@@ -1,4 +1,9 @@
 import { useId, useMemo, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { findGraphqlProblem, graphqlOperations } from "../lib/graphqlFormat";
 import { findJsonProblem } from "../lib/jsonFormat";
 import { CodeEditor } from "./CodeEditor";
@@ -30,6 +35,7 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
   const box = useRef<HTMLDivElement>(null);
   const [split, setSplit] = useState(0.62);
   const listId = useId();
+  const failId = useId();
   const queryProblem = useMemo(() => findGraphqlProblem(query), [query]);
   const variablesProblem = variables.trim() === "" ? null : findJsonProblem(variables);
   const operations = useMemo(() => graphqlOperations(query), [query]);
@@ -59,9 +65,10 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
         <div className="graphql-label">
           <span>Query</span>
           {needsName && (
-            <label className="graphql-operation">
-              <span>Operation</span>
-              <input
+            <div className="graphql-operation flex items-center gap-1.5">
+              <Label htmlFor={`${listId}-op`} className="text-xs font-normal text-muted-foreground">Operation</Label>
+              <Input
+                id={`${listId}-op`}
                 value={operationName}
                 onChange={(e) => onOperationNameChange(e.target.value)}
                 list={listId}
@@ -70,16 +77,17 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
                 aria-label="Operation name"
                 aria-invalid={nameUnknown || undefined}
                 title="This query holds several operations. Name the one to run."
+                className="h-6 w-36 text-xs"
               />
               <datalist id={listId}>
                 {named.map((n) => (
                   <option key={n} value={n} />
                 ))}
               </datalist>
-            </label>
+            </div>
           )}
         </div>
-        <div className="code-editor-frame">
+        <div className="code-editor-frame overflow-hidden rounded-md border border-border bg-card">
           <CodeEditor
             value={query}
             onChange={onQueryChange}
@@ -120,12 +128,16 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
         <div className="graphql-label">
           <span>Variables</span>
           {variables.trim() !== "" && (
-            <span className={`json-status ${variablesProblem ? "bad" : "ok"}`} role="status">
+            <Badge
+              variant={variablesProblem ? "destructive" : "success"}
+              className={cn("json-status", variablesProblem ? "bad" : "ok")}
+              role="status"
+            >
               {variablesProblem ? "Invalid JSON" : "Valid JSON"}
-            </span>
+            </Badge>
           )}
         </div>
-        <div className="code-editor-frame">
+        <div className="code-editor-frame overflow-hidden rounded-md border border-border bg-card">
           <CodeEditor
             value={variables}
             onChange={onVariablesChange}
@@ -141,10 +153,15 @@ export function GraphqlEditor({ query, variables, operationName, onQueryChange, 
           </p>
         )}
       </section>
-      <label className="graphql-toggle" title="GraphQL servers usually answer 200 even when the query failed, with the problems in an errors list. Turn off to treat those responses as passed; the errors are still shown.">
-        <input type="checkbox" checked={errorsFail} onChange={(e) => onErrorsFailChange?.(e.target.checked)} />
-        <span>Treat GraphQL errors as a failure</span>
-      </label>
+      <div
+        className="graphql-toggle flex items-center gap-2"
+        title="GraphQL servers usually answer 200 even when the query failed, with the problems in an errors list. Turn off to treat those responses as passed; the errors are still shown."
+      >
+        <Checkbox id={failId} checked={errorsFail} onCheckedChange={(c) => onErrorsFailChange?.(c === true)} />
+        <Label htmlFor={failId} className="cursor-pointer text-xs font-normal text-muted-foreground">
+          Treat GraphQL errors as a failure
+        </Label>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,13 @@
+import { X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 import { useExitTransition } from "../useExitTransition";
 import "../panelsSidebarMotion.css";
 import { checkCsvFile, parseCsv } from "../../lib/csv";
@@ -49,7 +58,6 @@ import { EnvPicker } from "../shell/EnvPicker";
 import type { Environment } from "../../lib/environments";
 import { scheduleEnvironment, scheduleEnvironmentText } from "../../lib/flows/scheduleEnv";
 import { maskSecrets, storedSecrets } from "../../lib/secrets";
-import { CloseIcon } from "../shell/Icons";
 import { formatDateTime, formatWeekday } from "../../lib/format";
 
 const NO_STATUSES: ReadonlyMap<number, RowStatus> = new Map();
@@ -172,10 +180,10 @@ function KeepsEditor({
             return (
               <li key={k.id} className="flow-value-row">
                 <div className="flow-value-row-head">
-                  <label className="flow-value-field">
+                  <Label className="flow-value-field flex-col items-stretch gap-1 font-normal">
                     <span>Path</span>
-                    <input
-                      className="mono"
+                    <Input
+                      className="mono h-7 text-xs"
                       data-keep-path=""
                       value={k.path}
                       maxLength={MAX_FLOW_KEEP_PATH}
@@ -186,22 +194,24 @@ function KeepsEditor({
                       spellCheck={false}
                       onChange={(e) => onChange(updateKeep(node, k.id, { path: e.target.value }))}
                     />
-                  </label>
-                  <button
+                  </Label>
+                  <Button
                     type="button"
-                    className="icon-btn flow-value-remove"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="flow-value-remove"
                     data-keep-remove=""
                     aria-label={`Remove kept value ${label}`}
                     title="Remove"
                     onClick={() => handleRemove(k.id, i)}
                   >
-                    <CloseIcon />
-                  </button>
+                    <X className="size-3.5" />
+                  </Button>
                 </div>
-                <label className="flow-value-field">
+                <Label className="flow-value-field flex-col items-stretch gap-1 font-normal">
                   <span>Variable</span>
-                  <input
-                    className="mono"
+                  <Input
+                    className="mono h-7 text-xs"
                     value={k.name}
                     maxLength={MAX_FLOW_VALUE_NAME}
                     placeholder="city"
@@ -211,20 +221,20 @@ function KeepsEditor({
                     spellCheck={false}
                     onChange={(e) => onChange(updateKeep(node, k.id, { name: e.target.value }))}
                   />
-                </label>
+                </Label>
               </li>
             );
           })}
         </ul>
       )}
-      <div className="flow-values-actions">
-        <button ref={addBtnRef} type="button" className="secondary" disabled={locked || keeps.length >= MAX_FLOW_KEEPS} onClick={handleAdd}>
+      <div className="flow-values-actions flex flex-wrap gap-1.5">
+        <Button ref={addBtnRef} type="button" variant="secondary" size="sm" disabled={locked || keeps.length >= MAX_FLOW_KEEPS} onClick={handleAdd}>
           {keeps.length >= MAX_FLOW_KEEPS ? `At most ${MAX_FLOW_KEEPS} kept values` : "Add kept value"}
-        </button>
+        </Button>
         {answer && (
-          <button type="button" className="secondary" disabled={locked} aria-expanded={pickerOpen} onClick={() => setPickerOpen((o) => !o)}>
+          <Button type="button" variant="secondary" size="sm" disabled={locked} aria-expanded={pickerOpen} onClick={() => setPickerOpen((o) => !o)}>
             {pickerOpen ? "Hide answer" : "Choose from answer"}
-          </button>
+          </Button>
         )}
       </div>
       {!answer && (
@@ -336,10 +346,10 @@ function TakesEditor({
             return (
               <li key={i} className="flow-value-row">
                 <div className="flow-value-row-head">
-                  <label className="flow-value-field">
+                  <Label className="flow-value-field flex-col items-stretch gap-1 font-normal">
                     <span>Name</span>
-                    <input
-                      className="mono"
+                    <Input
+                      className="mono h-7 text-xs"
                       data-take-name=""
                       list={nameListId}
                       value={t.name}
@@ -351,19 +361,21 @@ function TakesEditor({
                       spellCheck={false}
                       onChange={(e) => onChange(updateTake(node, i, { name: e.target.value }))}
                     />
-                  </label>
-                  <button
+                  </Label>
+                  <Button
                     type="button"
-                    className="icon-btn flow-value-remove"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="flow-value-remove"
                     data-take-remove=""
                     aria-label={`Remove step value ${label}`}
                     title="Remove"
                     onClick={() => handleRemove(i)}
                   >
-                    <CloseIcon />
-                  </button>
+                    <X className="size-3.5" />
+                  </Button>
                 </div>
-                <label className="flow-value-field">
+                <Label className="flow-value-field flex-col items-stretch gap-1 font-normal">
                   <span>Value</span>
                   <PlaceholderInput
                     className="mono"
@@ -376,16 +388,16 @@ function TakesEditor({
                     spellCheck={false}
                     onChange={(value) => onChange(updateTake(node, i, { value }))}
                   />
-                </label>
+                </Label>
               </li>
             );
           })}
         </ul>
       )}
-      <div className="flow-values-actions">
-        <button ref={addBtnRef} type="button" className="secondary" disabled={locked || takes.length >= MAX_FLOW_TAKES} onClick={handleAdd}>
+      <div className="flow-values-actions flex flex-wrap gap-1.5">
+        <Button ref={addBtnRef} type="button" variant="secondary" size="sm" disabled={locked || takes.length >= MAX_FLOW_TAKES} onClick={handleAdd}>
           {takes.length >= MAX_FLOW_TAKES ? `At most ${MAX_FLOW_TAKES} step values` : "Add step value"}
-        </button>
+        </Button>
       </div>
       <datalist id={nameListId}>
         {nameSuggestions.map((n) => (
@@ -432,46 +444,61 @@ function ConditionEditor({ condition, onChange }: { condition: FlowCondition; on
   return (
     <fieldset className="flow-fieldset">
       <legend className="section-title">Condition</legend>
-      <label className="flow-field">
-        <span>Check</span>
-        <select value={condition.source} onChange={(e) => set({ source: e.target.value as ConditionSource })}>
-          {SOURCES.map((s) => (
-            <option key={s} value={s}>
-              {CONDITION_SOURCE_LABELS[s]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flow-field">
+        <Label className="text-xs text-muted-foreground">Check</Label>
+        <Select value={condition.source} onValueChange={(v) => set({ source: v as ConditionSource })}>
+          <SelectTrigger size="sm" className="text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SOURCES.map((s) => (
+              <SelectItem key={s} value={s}>
+                {CONDITION_SOURCE_LABELS[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {PROPERTY_HINT[condition.source] && (
-        <label className="flow-field">
+        <Label className="flow-field flex-col items-stretch gap-1 font-normal">
           <span>{condition.source === "variable" ? "Variable" : condition.source === "header" ? "Header" : "Path"}</span>
-          <input value={condition.property} onChange={(e) => set({ property: e.target.value })} placeholder={PROPERTY_HINT[condition.source]} spellCheck={false} />
-        </label>
+          <Input className="h-7 text-xs" value={condition.property} onChange={(e) => set({ property: e.target.value })} placeholder={PROPERTY_HINT[condition.source]} spellCheck={false} />
+        </Label>
       )}
-      <label className="flow-field">
-        <span>Condition</span>
-        <select value={condition.op} onChange={(e) => set({ op: e.target.value as FlowCondition["op"] })}>
-          {OPS_FOR_CONDITION[condition.source].map((op) => (
-            <option key={op} value={op}>
-              {OP_LABELS[op]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flow-field">
+        <Label className="text-xs text-muted-foreground">Condition</Label>
+        <Select value={condition.op} onValueChange={(v) => set({ op: v as FlowCondition["op"] })}>
+          <SelectTrigger size="sm" className="text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {OPS_FOR_CONDITION[condition.source].map((op) => (
+              <SelectItem key={op} value={op}>
+                {OP_LABELS[op]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {opNeedsValue(condition.op) &&
         (condition.source === "last-result" ? (
-          <label className="flow-field">
-            <span>Value</span>
-            <select value={condition.expected === "failed" ? "failed" : "passed"} onChange={(e) => set({ expected: e.target.value })}>
-              <option value="passed">passed</option>
-              <option value="failed">failed</option>
-            </select>
-          </label>
+          <div className="flow-field">
+            <Label className="text-xs text-muted-foreground">Value</Label>
+            <Select value={condition.expected === "failed" ? "failed" : "passed"} onValueChange={(v) => set({ expected: v })}>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="passed">passed</SelectItem>
+                <SelectItem value="failed">failed</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         ) : (
-          <label className="flow-field">
+          <Label className="flow-field flex-col items-stretch gap-1 font-normal">
             <span>Value</span>
-            <input value={condition.expected} onChange={(e) => set({ expected: e.target.value })} placeholder={EXPECTED_HINT[condition.source] ?? "Value or {{variable}}"} spellCheck={false} />
-          </label>
+            <Input className="h-7 text-xs" value={condition.expected} onChange={(e) => set({ expected: e.target.value })} placeholder={EXPECTED_HINT[condition.source] ?? "Value or {{variable}}"} spellCheck={false} />
+          </Label>
         ))}
       <p className="muted small">
         {condition.source === "variable"
@@ -495,19 +522,24 @@ function RequestSelect({ items, value, onChange }: { items: FlowItems; value: st
   if (items.requests.length === 0) return <p className="muted small">No saved requests yet. Save one in the Library first.</p>;
   return (
     <>
-      {items.requests.length > 8 && <input type="search" className="search" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} />}
-      <label className="flow-field">
-        <span>Request</span>
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Pick a saved request…</option>
-          {shown.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.isExample ? "Example: " : ""}
-              {r.path.join(" › ")} ({r.request.method})
-            </option>
-          ))}
-        </select>
-      </label>
+      {items.requests.length > 8 && <Input type="search" className="search h-7 text-xs" placeholder="Search name, folder or URL" value={query} onChange={(e) => setQuery(e.target.value)} />}
+      <div className="flow-field">
+        <Label className="text-xs text-muted-foreground">Request</Label>
+        <Select value={value || "__none__"} onValueChange={(v) => onChange(v === "__none__" ? "" : v)}>
+          <SelectTrigger size="sm" className="text-xs">
+            <SelectValue placeholder="Pick a saved request…" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">Pick a saved request…</SelectItem>
+            {shown.map((r) => (
+              <SelectItem key={r.id} value={r.id}>
+                {r.isExample ? "Example: " : ""}
+                {r.path.join(" › ")} ({r.request.method})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
     </>
   );
 }
@@ -572,14 +604,14 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
       )}
       {csv && csv.warnings.length > 0 && <p className="small warning">{csv.warnings.join(" ")}</p>}
       {error && <p className="small warning">{error}</p>}
-      <span className="flow-field-row">
-        <button className="secondary" onClick={() => inputRef.current?.click()}>
+      <span className="flow-field-row flex items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" onClick={() => inputRef.current?.click()}>
           {node.data ? "Replace CSV…" : "Load CSV…"}
-        </button>
+        </Button>
         {node.data && (
-          <button className="link-btn" onClick={() => (pick(), onChange({ ...node, data: null }))}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => (pick(), onChange({ ...node, data: null }))}>
             Remove
-          </button>
+          </Button>
         )}
       </span>
       <input
@@ -664,10 +696,10 @@ function LoopEditor({ node, flow, items, envVars, locked, onChange }: { node: Lo
             disabled={locked}
             onChange={(v) => setData({ delayMs: v > 0 ? v : undefined })}
           />
-          <label className="check">
-            <input type="checkbox" checked={node.data.stopOnFail === true} disabled={locked} onChange={(e) => setData({ stopOnFail: e.target.checked ? true : undefined })} />
+          <Label className="check flex cursor-pointer items-center gap-2 text-xs font-normal text-foreground">
+            <Checkbox checked={node.data.stopOnFail === true} disabled={locked} onCheckedChange={(c) => setData({ stopOnFail: c === true ? true : undefined })} />
             Stop at the first failed row
-          </label>
+          </Label>
         </div>
       )}
       {node.data && (
@@ -707,26 +739,31 @@ function ScheduleEditor({ node, state, environments, appEnvironmentId, onChange 
   return (
     <fieldset className="flow-fieldset">
       <legend className="section-title">When</legend>
-      <label className="check small">
-        <input type="checkbox" checked={node.enabled} onChange={(e) => onChange({ ...node, enabled: e.target.checked })} />
+      <Label className="check small flex cursor-pointer items-center gap-2 text-xs font-normal text-foreground">
+        <Checkbox checked={node.enabled} onCheckedChange={(c) => onChange({ ...node, enabled: c === true })} />
         Run on this schedule
-      </label>
-      <label className="flow-field">
-        <span>Repeat</span>
-        <select
+      </Label>
+      <div className="flow-field">
+        <Label className="text-xs text-muted-foreground">Repeat</Label>
+        <Select
           value={s.kind}
-          onChange={(e) => {
-            const kind = e.target.value as Schedule["kind"];
+          onValueChange={(v) => {
+            const kind = v as Schedule["kind"];
             if (kind === "interval") set({ kind, minutes: 60 });
             else if (kind === "daily") set({ kind, time });
             else set({ kind, time, days: [1, 2, 3, 4, 5] });
           }}
         >
-          <option value="interval">Every N minutes</option>
-          <option value="daily">Every day</option>
-          <option value="weekdays">On chosen days</option>
-        </select>
-      </label>
+          <SelectTrigger size="sm" className="text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="interval">Every N minutes</SelectItem>
+            <SelectItem value="daily">Every day</SelectItem>
+            <SelectItem value="weekdays">On chosen days</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <div className="flow-field">
         <span>Environment</span>
         <EnvPicker environments={environments} activeId={resolved.env?.id ?? null} onChange={(id) => onChange({ ...node, environmentId: id })} />
@@ -735,29 +772,28 @@ function ScheduleEditor({ node, state, environments, appEnvironmentId, onChange 
       {!resolved.follows && !resolved.missing && (
         <p className="muted small">
           Always runs in this environment, whatever the app's environment is.{" "}
-          <button type="button" className="link-btn" onClick={() => onChange({ ...node, environmentId: undefined })}>
+          <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => onChange({ ...node, environmentId: undefined })}>
             Use the app's environment
-          </button>
+          </Button>
         </p>
       )}
       {s.kind === "interval" && <NumberField label="Every" value={s.minutes} min={1} onChange={(minutes) => set({ ...s, minutes })} suffix="minutes" />}
       {s.kind !== "interval" && (
-        <label className="flow-field">
+        <Label className="flow-field flex-col items-stretch gap-1 font-normal">
           <span>At</span>
-          <input type="time" value={s.time} onChange={(e) => set({ ...s, time: e.target.value })} />
-        </label>
+          <Input type="time" className="h-7 text-xs" value={s.time} onChange={(e) => set({ ...s, time: e.target.value })} />
+        </Label>
       )}
       {s.kind === "weekdays" && (
         <div className="flow-weekdays" role="group" aria-label="Days">
           {WEEK_ORDER.map((d) => (
-            <label key={d} className="check small">
-              <input
-                type="checkbox"
+            <Label key={d} className="check small flex cursor-pointer items-center gap-1.5 text-xs font-normal text-foreground">
+              <Checkbox
                 checked={s.days.includes(d)}
-                onChange={(e) => set({ ...s, days: e.target.checked ? [...s.days, d].sort() : s.days.filter((x) => x !== d) })}
+                onCheckedChange={(c) => set({ ...s, days: c === true ? [...s.days, d].sort() : s.days.filter((x) => x !== d) })}
               />
               {WEEKDAY_NAMES[d]}
-            </label>
+            </Label>
           ))}
         </div>
       )}
@@ -786,7 +822,7 @@ export function NodeSettings(props: Props) {
   const panelRef = useRef<HTMLElement>(null);
   useExitTransition(panelRef);
   return (
-    <aside ref={panelRef} className="flow-panel rr-overlay-panel" data-state="open" aria-label="Step settings">
+    <aside ref={panelRef} className="flow-panel rr-overlay-panel pb-8" data-state="open" aria-label="Step settings">
       <NodeSettingsBody key={props.node.id} {...props} />
     </aside>
   );
@@ -801,70 +837,86 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
     <>
       <div className="flow-panel-head">
         <span className="section-title">{NODE_TYPE_LABELS[node.type]}</span>
-        <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close">
-          <CloseIcon />
-        </button>
+        <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close settings" title="Close">
+          <X className="size-3.5" />
+        </Button>
       </div>
 
       {locked && (
-        <p className="small flow-locked" role="status">
-          Running, settings are read-only
-        </p>
+        <Alert variant="warning" className="flow-locked py-1.5 text-xs" role="status">
+          <AlertDescription>Running, settings are read-only</AlertDescription>
+        </Alert>
       )}
 
       {mine.map((p, i) => (
-        <p key={i} className={`small flow-problem ${p.level}`}>
-          {p.message}
-        </p>
+        <Alert key={i} variant={p.level === "error" ? "destructive" : "warning"} className={`small flow-problem ${p.level} py-1.5 text-xs`}>
+          <AlertDescription>{p.message}</AlertDescription>
+        </Alert>
       ))}
 
       <fieldset className="flow-lock" disabled={locked}>
 
       {node.type !== "note" && (
-        <label className="flow-field">
+        <Label className="flow-field flex-col items-stretch gap-1 font-normal">
           <span>Name</span>
-          <input value={node.label ?? ""} placeholder={autoLabel} onChange={(e) => onChange({ ...node, label: e.target.value })} />
-        </label>
+          <Input className="h-7 text-xs" value={node.label ?? ""} placeholder={autoLabel} onChange={(e) => onChange({ ...node, label: e.target.value })} />
+        </Label>
       )}
 
       {node.type === "start" && <p className="muted small">A run begins here when you press Run. A flow has one Start.</p>}
       {node.type === "schedule" && <ScheduleEditor node={node} state={scheduleState} environments={environments} appEnvironmentId={appEnvironmentId} onChange={onChange} />}
 
       {(node.type === "run-case" || node.type === "run-suite") && (
-        <label className="flow-field">
-          <span>Suite</span>
-          <select value={node.suiteId} onChange={(e) => onChange(node.type === "run-case" ? { ...node, suiteId: e.target.value, caseId: "" } : { ...node, suiteId: e.target.value })}>
-            <option value="">Pick a suite…</option>
-            {node.suiteId && !suite && <option value={node.suiteId}>(deleted suite)</option>}
-            {items.suites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name || "(unnamed)"}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flow-field">
+          <Label className="text-xs text-muted-foreground">Suite</Label>
+          <Select
+            value={node.suiteId || "__none__"}
+            onValueChange={(v) => {
+              const suiteId = v === "__none__" ? "" : v;
+              onChange(node.type === "run-case" ? { ...node, suiteId, caseId: "" } : { ...node, suiteId });
+            }}
+          >
+            <SelectTrigger size="sm" className="text-xs">
+              <SelectValue placeholder="Pick a suite…" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">Pick a suite…</SelectItem>
+              {node.suiteId && !suite && <SelectItem value={node.suiteId}>(deleted suite)</SelectItem>}
+              {items.suites.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name || "(unnamed)"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
       {(node.type === "run-case" || node.type === "run-suite") && items.suites.length === 0 && <p className="muted small">No suites yet. Create one in the Library first.</p>}
 
       {node.type === "run-case" && suite && (
-        <label className="flow-field">
-          <span>Case</span>
-          <select value={node.caseId} onChange={(e) => onChange({ ...node, caseId: e.target.value })}>
-            <option value="">Pick a case…</option>
-            {node.caseId && !suite.cases.some((c) => c.id === node.caseId) && <option value={node.caseId}>(deleted case)</option>}
-            {suite.cases.map((c, i) => (
-              <option key={c.id} value={c.id}>
-                {i + 1}. {c.name}
-                {c.enabled ? "" : " (off)"}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flow-field">
+          <Label className="text-xs text-muted-foreground">Case</Label>
+          <Select value={node.caseId || "__none__"} onValueChange={(v) => onChange({ ...node, caseId: v === "__none__" ? "" : v })}>
+            <SelectTrigger size="sm" className="text-xs">
+              <SelectValue placeholder="Pick a case…" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">Pick a case…</SelectItem>
+              {node.caseId && !suite.cases.some((c) => c.id === node.caseId) && <SelectItem value={node.caseId}>(deleted case)</SelectItem>}
+              {suite.cases.map((c, i) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {i + 1}. {c.name}
+                  {c.enabled ? "" : " (off)"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       )}
       {(node.type === "run-case" || node.type === "run-suite") && suite && onOpenSuite && (
-        <button className="link-btn small open-link" onClick={() => onOpenSuite?.(suite.id, node.type === "run-case" && suite.cases.some((c) => c.id === node.caseId) ? node.caseId : undefined)}>
+        <Button variant="link" size="xs" className="link-btn small open-link h-auto p-0" onClick={() => onOpenSuite?.(suite.id, node.type === "run-case" && suite.cases.some((c) => c.id === node.caseId) ? node.caseId : undefined)}>
           Open the suite
-        </button>
+        </Button>
       )}
       {node.type === "run-case" && <p className="muted small">Runs once with its scripts and assertions, using the suite's run settings. Edits to the case in its suite apply here too.</p>}
       {node.type === "run-suite" && <p className="muted small">Runs the whole suite as Run suite does: its run order, repeat and CSV data. Passes when every case passes.</p>}
@@ -872,10 +924,10 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       {node.type === "run-request" && (
         <>
           <RequestSelect items={items} value={node.requestId} onChange={(requestId) => onChange({ ...node, requestId })} />
-          <label className="check">
-            <input type="checkbox" checked={node.httpErrorsFail !== false} onChange={(e) => onChange({ ...node, httpErrorsFail: e.target.checked })} />
+          <Label className="check flex cursor-pointer items-center gap-2 text-xs font-normal text-foreground">
+            <Checkbox checked={node.httpErrorsFail !== false} onCheckedChange={(c) => onChange({ ...node, httpErrorsFail: c === true })} />
             4xx/5xx counts as failed
-          </label>
+          </Label>
           <p className="muted small">
             Runs with the request's own scripts. Passes when a response comes back and every rr.test passes
             {node.httpErrorsFail !== false ? ", and the status is below 400." : ". With this unchecked, a 4xx/5xx alone does not fail it."}
@@ -884,9 +936,9 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
       )}
 
       {node.type === "run-request" && node.requestId && onOpenRequest && items.requests.some((r) => r.id === node.requestId) && (
-        <button className="link-btn small open-link" onClick={() => onOpenRequest?.(node.requestId)}>
+        <Button variant="link" size="xs" className="link-btn small open-link h-auto p-0" onClick={() => onOpenRequest?.(node.requestId)}>
           Open the request
-        </button>
+        </Button>
       )}
 
       {node.type === "run-request" && <KeepsEditor node={node} lastCall={lastCall} locked={locked} onChange={onChange} />}
@@ -915,32 +967,37 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
 
       {node.type === "set-var" && (
         <>
-          <label className="flow-field">
+          <Label className="flow-field flex-col items-stretch gap-1 font-normal">
             <span>Variable</span>
-            <input value={node.name} onChange={(e) => onChange({ ...node, name: e.target.value })} placeholder="e.g. userId" spellCheck={false} />
-          </label>
-          <label className="flow-field">
+            <Input className="h-7 text-xs" value={node.name} onChange={(e) => onChange({ ...node, name: e.target.value })} placeholder="e.g. userId" spellCheck={false} />
+          </Label>
+          <Label className="flow-field flex-col items-stretch gap-1 font-normal">
             <span>Value</span>
-            <input className="mono" value={node.value} onChange={(e) => onChange({ ...node, value: e.target.value })} placeholder="Text or {{placeholders}}" spellCheck={false} />
-          </label>
+            <Input className="mono h-7 text-xs" value={node.value} onChange={(e) => onChange({ ...node, value: e.target.value })} placeholder="Text or {{placeholders}}" spellCheck={false} />
+          </Label>
           <p className="muted small">Later steps read it as {"{{name}}"} or rr.vars.get("name").</p>
         </>
       )}
 
       {node.type === "end-row" && (
         <>
-          <label className="flow-field">
-            <span>Mark the row as</span>
-            <select value={node.result} onChange={(e) => onChange({ ...node, result: e.target.value as typeof node.result })}>
-              <option value="skipped">Skipped</option>
-              <option value="passed">Passed</option>
-              <option value="failed">Failed</option>
-            </select>
-          </label>
-          <label className="flow-field">
+          <div className="flow-field">
+            <Label className="text-xs text-muted-foreground">Mark the row as</Label>
+            <Select value={node.result} onValueChange={(v) => onChange({ ...node, result: v as typeof node.result })}>
+              <SelectTrigger size="sm" className="text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="skipped">Skipped</SelectItem>
+                <SelectItem value="passed">Passed</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Label className="flow-field flex-col items-stretch gap-1 font-normal">
             <span>Reason</span>
-            <input className="mono" value={node.reason} onChange={(e) => onChange({ ...node, reason: e.target.value })} placeholder="e.g. status is {{status}}" spellCheck={false} />
-          </label>
+            <Input className="mono h-7 text-xs" value={node.reason} onChange={(e) => onChange({ ...node, reason: e.target.value })} placeholder="e.g. status is {{status}}" spellCheck={false} />
+          </Label>
           <p className="muted small">
             Stops the steps for this CSV row and records the result and reason in the Rows view and the reports. Skipped rows are not failures. Failed rows fail the loop once every row has run. Outside a loop it ends the whole flow.
           </p>
@@ -949,20 +1006,21 @@ function NodeSettingsBody({ node, flow, envVars, items, problems, scheduleState,
 
       {node.type === "note" && (
         <>
-          <label className="flow-field">
+          <Label className="flow-field flex-col items-stretch gap-1 font-normal">
             <span>Text</span>
-            <textarea rows={6} value={node.text} onChange={(e) => onChange({ ...node, text: e.target.value })} />
-          </label>
+            <Textarea className="text-xs" rows={6} value={node.text} onChange={(e) => onChange({ ...node, text: e.target.value })} />
+          </Label>
           <p className="muted small">Sticky notes explain a flow. They are never run. Drag the top edge to move one, and the corners to resize it.</p>
         </>
       )}
 
       </fieldset>
 
+      <Separator className="my-2" />
       <div className="flow-panel-foot">
-        <button className="secondary danger" onClick={onDelete} disabled={locked}>
+        <Button variant="destructive" size="sm" onClick={onDelete} disabled={locked}>
           Delete {node.type === "note" ? "note" : "step"}
-        </button>
+        </Button>
       </div>
     </>
   );

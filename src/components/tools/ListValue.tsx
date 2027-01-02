@@ -5,18 +5,29 @@ import { refBreadcrumb } from "../../lib/tools/listText";
 import type { SessionState } from "../../lib/tools/session";
 import type { FieldFormat, ListRef, Tool, ToolCall } from "../../lib/tools/types";
 import { formatFieldValue } from "../../lib/tools/view";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 /** The names a value passes on its way: Customer › Devices › first where status = active › model. A removed list shows in red. */
 export function RefBreadcrumb({ tool, call, list, path }: { tool: Tool; call: ToolCall | undefined; list: ListRef | undefined; path: string }) {
   const parts = refBreadcrumb(tool, call, list, path);
   return (
-    <span className="ref-crumbs small" aria-label="Where this value comes from">
-      {parts.map((p, i) => (
-        <span key={i} className={p === "a removed list" || p === "a removed request" ? "tone-bad" : undefined}>
-          {i > 0 && <span className="muted"> › </span>}
-          {p}
-        </span>
-      ))}
+    <span className="ref-crumbs small inline-flex flex-wrap items-center gap-0.5 text-muted-foreground" aria-label="Where this value comes from">
+      {parts.map((p, i) => {
+        const missing = p === "a removed list" || p === "a removed request";
+        return (
+          <span key={i} className={cn(missing && "tone-bad")}>
+            {i > 0 && <span className="muted text-muted-foreground/70"> › </span>}
+            {missing ? (
+              <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
+                {p}
+              </Badge>
+            ) : (
+              p
+            )}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -44,12 +55,12 @@ export function sampleOfRef(tool: Tool, call: ToolCall | undefined, state: Pick<
 /** The live sample line under a value that reads a list. */
 export function RefSample({ tool, call, state, path, list, format }: { tool: Tool; call: ToolCall | undefined; state: Pick<SessionState, "inputs" | "results">; path: string; list: ListRef | undefined; format?: FieldFormat }) {
   const s = sampleOfRef(tool, call, state, path, list, format);
-  if (!s) return <span className="small muted">Look up to see the value.</span>;
+  if (!s) return <span className="small muted text-muted-foreground">Look up to see the value.</span>;
   return (
-    <span className={`small ref-sample ${s.ok ? "" : "tone-warn"}`} role="status">
+    <span className={`small ref-sample ${s.ok ? "text-foreground/90" : "tone-warn"}`} role="status">
       {s.ok ? (
         <>
-          <span className="muted">From the answer: </span>
+          <span className="muted text-muted-foreground">From the answer: </span>
           {s.text}
         </>
       ) : (

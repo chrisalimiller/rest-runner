@@ -1,4 +1,5 @@
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import type { CaptureSource } from "../../lib/capture";
 import { isValue, layoutJson, pathOf, pickLine, type Layout, type Line, type PickedValue, type PickUse } from "./jsonText";
 import "./valuePicker.css";
@@ -103,9 +104,9 @@ const Chunk = memo(function Chunk({ lines, start, rich, active, chosen, opened, 
             {v.text}
           </span>
           {v.more && (
-            <button type="button" className="vp-more" tabIndex={-1} data-more={at}>
+            <Button type="button" variant="link" size="xs" className="vp-more h-auto p-0 font-normal" tabIndex={-1} data-more={at}>
               {v.more}
-            </button>
+            </Button>
           )}
           {line.post}
         </span>
@@ -257,8 +258,8 @@ function Answer({ layout, use, mask, blocked, named }: Omit<Props, "answer"> & {
       </span>
       <div
         ref={scroller}
-        className="vp-scroll"
-        role="listbox"
+        className="vp-scroll rounded-md border border-border bg-card"
+        data-slot="command-list"
         aria-label="Answer"
         aria-describedby={`${id}-hint`}
         aria-activedescendant={active < 0 ? undefined : `${id}-${active}`}
@@ -295,29 +296,31 @@ function Answer({ layout, use, mask, blocked, named }: Omit<Props, "answer"> & {
           {!line && <span className="muted">Click a value to use it, or Tab to the answer and press Enter.</span>}
         </p>
         {long && (
-          <button
+          <Button
             type="button"
-            className="secondary"
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setOpened((now) => new Set(now).add(chosen));
               backToValue();
             }}
           >
             Show it all
-          </button>
+          </Button>
         )}
         {pick?.ok && !no && (
-          <button
+          <Button
             ref={action}
             type="button"
-            className="secondary"
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setAdded(give(use, pick.value));
               backToValue();
             }}
           >
             {ACTIONS[use.use]}
-          </button>
+          </Button>
         )}
       </div>
     </div>

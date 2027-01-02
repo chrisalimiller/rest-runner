@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { formatBytes } from "../lib/format";
 import { clearRuns, onRunsRemoved, runUsage, type RunUsage } from "../lib/runs/runStore";
 import { useToast } from "./shell/Toast";
@@ -50,11 +51,11 @@ export function SavedRunsSetting() {
   return (
     <section className="settings-block" aria-labelledby="saved-runs-title">
       <div className="update-setting">
-        <span id="saved-runs-title">Saved runs</span>
+        <span id="saved-runs-title" className="text-[13px] font-medium text-foreground">Saved runs</span>
         {/* Not `disabled`: the keyboard focus would be lost when the last run is cleared. */}
-        <button type="button" className="secondary" aria-disabled={!clearable} aria-describedby="saved-runs-help" onClick={() => void clear()}>
+        <Button type="button" variant="secondary" size="sm" aria-disabled={!clearable} aria-describedby="saved-runs-help" onClick={() => void clear()}>
           Clear saved runs
-        </button>
+        </Button>
       </div>
       <dl className="saved-runs">
         <dt>Size in use</dt>
@@ -65,7 +66,7 @@ export function SavedRunsSetting() {
       <p id="saved-runs-help" className="muted small">
         Sends, runs of rows, suite runs, flow runs and lookups stay on this computer for 30 days, up to about 1 GB; above that the oldest go first. Pinned runs stay until you unpin them, and do not count toward the 1 GB. Clear leaves them too.
       </p>
-      {error && <p role="alert" className="update-error">{error}</p>}
+      {error && <p role="alert" className="update-error text-destructive">{error}</p>}
     </section>
   );
 }

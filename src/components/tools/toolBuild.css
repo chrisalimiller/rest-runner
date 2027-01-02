@@ -486,11 +486,19 @@ button.call-request:hover {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 4px 4px 2px;
-  border-bottom: 1px solid var(--border-muted);
+  padding: 4px 6px 4px 4px;
+  border-bottom: 1px solid var(--border-hairline);
   background: var(--bg-soft);
   border-radius: var(--r-md) var(--r-md) 0 0;
   min-height: calc(30px * var(--ui-scale));
+  opacity: 0.72;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.build-block:is(:hover, :focus-within, .selected, .is-dragging, .is-resizing) .build-chrome {
+  opacity: 1;
+  background: var(--bg-soft);
+  border-bottom-color: var(--border-hairline);
 }
 
 .build-handle {
@@ -1318,12 +1326,6 @@ button.call-request:hover {
   }
 }
 
-/* Save is secondary; with unsaved edits it takes the accent outline. */
-.secondary.build-save.dirty:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 /* Digits that must not jitter: use-count pill, flyout footer counts. */
 .add-request-pill,
 .add-request-foot {
@@ -1931,6 +1933,14 @@ button.call-request:hover {
   color: var(--muted);
   padding: 0 5px;
   border-radius: var(--r-xs);
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+
+.build-block:is(:hover, :focus-within, .selected, .is-resizing) .build-span-pill {
+  opacity: 1;
   background: var(--bg-hover);
 }
 

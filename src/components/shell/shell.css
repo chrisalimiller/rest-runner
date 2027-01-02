@@ -1,19 +1,20 @@
 /* Height of the bar along the bottom of the window; toasts sit above it. */
 :root {
   --statusbar-h: calc(40px * var(--ui-scale));
-  --topbar-h: calc(52px * var(--ui-scale));
+  --topbar-h: calc(44px * var(--ui-scale));
 }
 
 .toast-region {
   position: fixed;
-  /* Bottom left. Toast.tsx lifts it above a footer it would cover (lib/toastPlacement.ts). */
+  /* Bottom left, clear of the sidebar footer. Toast.tsx lifts it above any panel footer it would cover (lib/toastPlacement.ts). */
   left: 16px;
+  right: auto;
   bottom: calc(var(--statusbar-h) + 12px);
-  z-index: 200;
+  z-index: 1400;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
   max-width: min(420px, calc(100vw - 32px));
   pointer-events: none;
 }
@@ -21,29 +22,47 @@
 .toast {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 4px 4px 12px;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
   pointer-events: auto;
   background: var(--bg-overlay);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  box-shadow: 0 8px 24px var(--shadow-md);
+  box-shadow: 0 12px 28px -6px rgba(1, 4, 9, 0.65), 0 4px 10px -2px rgba(1, 4, 9, 0.4);
   font-size: var(--fs-md);
+}
+
+@media (forced-colors: active) {
+  .toast,
+  .overflow-popover {
+    outline: 1px solid CanvasText;
+  }
+
+  .toast-undo:hover {
+    text-decoration: underline;
+  }
 }
 
 .toast-text {
   flex: 1;
   min-width: 0;
+  font-size: var(--fs-md);
   overflow-wrap: anywhere;
 }
 
 .toast-undo {
   color: var(--accent-fg);
-  background: none;
-  border: 0;
-  font-weight: 600;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
   cursor: pointer;
-  padding: 2px 6px;
+  padding: 2px 8px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .toast-undo,
@@ -52,8 +71,16 @@
   min-height: 24px;
 }
 
+.toast-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
 .toast-undo:hover {
-  text-decoration: underline;
+  background: color-mix(in srgb, var(--bg-hover) 90%, transparent);
+  border-color: color-mix(in srgb, var(--accent-fg) 42%, transparent);
+  color: var(--text);
 }
 
 .overflow-menu {
@@ -66,9 +93,9 @@
   min-width: 190px;
   padding: 4px;
   background: var(--bg-overlay);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r-md);
-  box-shadow: 0 8px 24px var(--shadow-md);
+  box-shadow: 0 0 0 1px var(--border), 0 4px 12px var(--shadow-sm), 0 12px 24px var(--shadow-pop);
   display: flex;
   flex-direction: column;
 }
@@ -86,6 +113,7 @@
   padding: 6px 10px;
   font-size: var(--fs-md);
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .overflow-item.separated {
@@ -94,6 +122,15 @@
   border-top-left-radius: 0;
   border-top-right-radius: 0;
   padding-top: 8px;
+}
+
+.overflow-item.checked {
+  background: transparent;
+  font-weight: 600;
+}
+
+.overflow-item.checked > svg:last-of-type {
+  margin-left: auto;
 }
 
 .overflow-item:hover:not(:disabled),
@@ -110,14 +147,8 @@
   margin-left: auto;
   padding-left: 12px;
   border: 0;
-}
-
-.overflow-item.checked {
-  font-weight: 600;
-}
-
-.overflow-item.checked > svg:last-of-type {
-  margin-left: auto;
+  background: transparent;
+  box-shadow: none;
 }
 
 .overflow-item.danger {
@@ -267,13 +298,16 @@
   display: flex;
   align-items: stretch;
   background: var(--bg-inset);
-  border-top: 1px solid var(--border-muted);
-  font-size: var(--fs-md);
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 
 .sb-right {
   display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
 }
 
 .sb-item,
@@ -281,25 +315,28 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
+  flex: 0 0 auto;
+  width: auto;
+  gap: 6px;
+  padding: 0 10px;
+  min-height: 24px;
+  height: max(24px, calc(var(--statusbar-h) - 10px));
+  align-self: center;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
   font: inherit;
+  font-size: var(--fs-sm);
   cursor: pointer;
-}
-
-.sb-item,
-.sb-act {
-  gap: 7px;
-  padding: 0 14px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 .sb-item:hover,
 .sb-act:hover {
-  background: var(--bg-soft);
+  background: rgba(240, 246, 252, 0.06);
   color: var(--text);
 }
 
@@ -312,17 +349,31 @@
 }
 
 .sb-item.on {
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
 }
 
 /* The toggle of the library sidebar, in the corner under it. */
 .sb-sidebar {
-  padding: 0 16px;
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: 6px;
+  padding: 0 10px;
+  justify-content: flex-start;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }
 
-.sb-sidebar.on {
-  background: var(--bg-hover);
+.sb-sidebar.on,
+.sb-sidebar.docked.on {
+  background: transparent;
+  color: var(--text);
+}
+
+.sb-sidebar:hover {
+  background: rgba(240, 246, 252, 0.06);
+  color: var(--text);
 }
 
 .sb-item:focus-visible,
@@ -334,8 +385,11 @@
 .sb-sep {
   flex: none;
   width: 1px;
-  margin: 9px 6px;
-  background: var(--border-muted);
+  height: 14px;
+  align-self: center;
+  margin: 0 6px;
+  background: var(--border-hairline);
+  opacity: 0.7;
 }
 
 .sb-activity {
@@ -430,16 +484,21 @@
 }
 
 /* --- Keyboard shortcuts dialog (ShortcutsDialog) --- */
-.shortcuts-modal {
+.modal.shortcuts-modal {
   width: min(520px, 94vw);
   height: auto;
   max-height: 86vh;
 }
 
+.modal.shortcuts-modal .modal-head {
+  border-bottom: 1px solid var(--border-muted);
+}
+
 .shortcuts-body {
-  padding: 4px 16px 16px;
+  padding: 12px 20px 20px;
   overflow: auto;
   font-size: var(--fs-md);
+  scroll-padding-bottom: 20px;
 }
 
 .shortcuts-group {
@@ -459,6 +518,10 @@
   align-items: center;
   gap: 16px;
   min-height: calc(28px * var(--ui-scale));
+}
+
+.shortcuts-row:not(:last-child) {
+  border-bottom: 1px solid color-mix(in srgb, var(--border-muted) 55%, transparent);
 }
 
 .shortcuts-row dt {
@@ -494,6 +557,9 @@
 
 .secret-banner-close {
   flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
 }
 
 .kv td.kv-literal {
@@ -513,7 +579,6 @@
   box-sizing: border-box;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--border));
-  border-left-width: 3px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--warn) 12%, transparent);
   color: var(--text);
@@ -608,35 +673,60 @@
 .pages {
   align-self: stretch;
   display: flex;
-  margin: calc(-10px) 0;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
 }
 
 .page-tab {
   position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
+  gap: 6px;
+  padding: 0 10px;
   color: var(--muted);
   font-size: var(--fs-md);
+  font-weight: 500;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.page-tab::before {
+  content: "";
+  position: absolute;
+  inset: 8px 1px;
+  z-index: -1;
+  border-radius: var(--r-sm);
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .page-tab:hover {
   color: var(--text);
 }
 
+.page-tab:not([aria-current="page"]):hover::before {
+  background: color-mix(in srgb, var(--bg-hover) 68%, transparent);
+}
+
+.page-tab:not([aria-current="page"]):active::before {
+  background: color-mix(in srgb, var(--btn-hover) 85%, transparent);
+}
+
 .page-tab[aria-current="page"] {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .page-tab::after {
   content: "";
   position: absolute;
-  inset: auto 0 -1px;
+  inset: auto 10px -1px;
   height: 2px;
-  background: var(--brand);
+  border-radius: 2px 2px 0 0;
+  background: var(--tab-underline);
   transform: scaleX(0);
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
 .page-tab[aria-current="page"]::after {
@@ -646,11 +736,13 @@
 .page-tab:focus-visible {
   outline: 2px solid var(--accent-fg);
   outline-offset: -4px;
+  box-shadow: none;
 }
 
 .page-badge {
   color: var(--bad);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .topbar[data-fit-max] .page-tab {
@@ -661,5 +753,210 @@
   .page-tab[aria-current="page"]::after {
     forced-color-adjust: none;
     background: Highlight;
+  }
+}
+
+/* ---------- Top bar & Quick Open polish (contextual selectors beat layout.css regardless of load order) ---------- */
+.topbar {
+  border-bottom-color: var(--border-hairline);
+}
+
+.brand-lockup .brand-beta {
+  padding: 1px 4px;
+  border-color: color-mix(in srgb, var(--border) 75%, transparent);
+  background: color-mix(in srgb, var(--bg-hover) 72%, transparent);
+  color: var(--muted);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+}
+
+.topbar .quick-open-field {
+  height: calc(30px * var(--ui-scale, 1));
+  background: var(--bg-soft);
+  border-color: var(--border-hairline);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  min-height: 24px;
+}
+
+.topbar .quick-open-field:hover {
+  border-color: color-mix(in srgb, var(--border-strong) 78%, transparent);
+  background: var(--bg-hover);
+  color: var(--text-soft);
+}
+
+.topbar .quick-open-field kbd {
+  background: color-mix(in srgb, var(--bg-inset) 70%, transparent);
+  border-color: var(--border-hairline);
+  color: var(--muted);
+}
+
+.topbar .env-switch {
+  height: calc(30px * var(--ui-scale, 1));
+  gap: 2px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--bg-soft) 68%, transparent);
+  border-color: var(--border-hairline);
+  border-radius: var(--r-md);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.topbar .env-switch .env-edit-btn {
+  position: relative;
+  margin-left: 1px;
+  color: var(--muted);
+}
+
+.topbar .env-switch .env-edit-btn:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg-hover) 85%, transparent);
+}
+
+.topbar .env-switch:hover {
+  border-color: color-mix(in srgb, var(--border-strong) 72%, transparent);
+  background: color-mix(in srgb, var(--bg-hover) 62%, transparent);
+}
+
+.topbar .icon-btn.topbar-about {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: max(28px, calc(28px * var(--ui-scale)));
+  height: max(28px, calc(28px * var(--ui-scale)));
+  min-width: max(28px, calc(28px * var(--ui-scale)));
+  padding: 0;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .topbar .icon-btn.topbar-about:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+}
+
+@media (forced-colors: active) {
+  .topbar .icon-btn.topbar-about:hover:not(:disabled) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+.topbar .env-switch .env-dropdown-btn,
+.topbar .env-switch .env-edit-btn,
+div.win-controls > button {
+  min-width: 24px;
+  min-height: 24px;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+div.win-controls > button svg {
+  stroke-width: 1.35;
+}
+
+@media (forced-colors: active) {
+  div.win-controls > button {
+    border: 1px solid ButtonText;
+  }
+
+  div.win-controls > button:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.env-picker-btn {
+  min-height: 24px;
+  font-size: var(--fs-sm);
+}
+
+.env-picker-option .env-dot-neutral {
+  background: var(--border-strong);
+  opacity: 0.65;
+}
+
+.env-picker-option.on .env-picker-option-name {
+  font-weight: inherit;
+}
+
+.env-picker-option[data-selected="true"] {
+  background: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+  color: var(--text);
+}
+
+.topbar .env-switch .env-dropdown-btn:active:not(:disabled),
+.topbar .env-switch .env-edit-btn:active:not(:disabled),
+div.win-controls > button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.quick-open .quick-open-input kbd,
+.quick-open .quick-open-item kbd,
+.quick-open .quick-open-foot kbd {
+  background: color-mix(in srgb, var(--bg-inset) 65%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  color: var(--muted);
+}
+
+.quick-open .quick-open-list {
+  scroll-padding-bottom: 16px;
+}
+
+.quick-open .quick-open-list[data-more="bottom"] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+}
+
+.quick-open .quick-open-group-head {
+  padding: 8px 10px 3px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--faint);
+}
+
+.quick-open .quick-open-item {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.quick-open .quick-open-item.active {
+  background: color-mix(in srgb, var(--bg-hover) 92%, transparent);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.quick-open .quick-open-detail {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+}
+
+.quick-open .quick-open-item.active .quick-open-detail {
+  color: var(--muted);
+}
+
+@media (forced-colors: active) {
+  .quick-open .quick-open-item.active {
+    border: 1px solid CanvasText;
+  }
+}
+
+.quick-open .quick-open-foot {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar .env-switch .env-dropdown-btn:active:not(:disabled),
+  .topbar .env-switch .env-edit-btn:active:not(:disabled),
+  div.win-controls > button:active:not(:disabled) {
+    transform: none;
   }
 }

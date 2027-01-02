@@ -1,4 +1,9 @@
+import { SlidersHorizontal, X } from "lucide-react";
 import { useMemo } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { environmentVars, type Environment } from "../../../lib/environments";
 import { formatMs, statusTone } from "../../../lib/earlierSends";
 import { findFlow, flowViews, type SingleStepResult } from "../../../lib/flows/flowView";
@@ -22,7 +27,6 @@ import { stop } from "../../../lib/runs/registry";
 import { useRuns } from "../../useRuns";
 import { startRun } from "../../../lib/runs/startRun";
 import { maskSecrets, storedSecrets } from "../../../lib/secrets";
-import { CloseIcon, SlidersIcon } from "../../shell/Icons";
 import type { AskFirst } from "../../../lib/runs/startRun";
 import type { FlowRunView } from "../FlowRunPanel";
 
@@ -148,28 +152,29 @@ export function StepDetailPanel({
           <h3 className="step-detail-title">{title}</h3>
           {subtitle && <p className="step-detail-subtitle">{subtitle}</p>}
         </div>
-        <div className="step-detail-head-actions">
+        <div className="step-detail-head-actions flex items-center gap-0.5">
           {!readOnly && (
-            <button
+            <Button
               type="button"
-              className="icon-btn"
+              variant="ghost"
+              size="icon-xs"
               onClick={onOpenSettings}
               aria-label="Open all step settings"
               title="All step settings"
             >
-              <SlidersIcon size={14} />
-            </button>
+              <SlidersHorizontal className="size-3.5" />
+            </Button>
           )}
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close step details" title="Close">
-            <CloseIcon />
-          </button>
+          <Button type="button" variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close step details" title="Close">
+            <X className="size-3.5" />
+          </Button>
         </div>
       </div>
 
       {mine.map((p, i) => (
-        <p key={i} className={`small flow-problem ${p.level}`}>
-          {p.message}
-        </p>
+        <Alert key={i} variant={p.level === "error" ? "destructive" : "warning"} className={`small flow-problem ${p.level} py-1.5 text-xs`}>
+          <AlertDescription>{p.message}</AlertDescription>
+        </Alert>
       ))}
 
       {node.type === "run-request" && (
@@ -210,15 +215,15 @@ export function StepDetailPanel({
             <h4>Came back</h4>
             {shownOutcome ? (
               <>
-                <div className="step-meta">
+                <div className="step-meta flex items-center gap-2">
                   {shownOutcome.ok ? (
-                    <span className={`step-status-code tone-${statusTone(shownOutcome.response.status)}`}>
+                    <Badge variant={statusTone(shownOutcome.response.status) === "ok" ? "success" : statusTone(shownOutcome.response.status) === "bad" ? "destructive" : "warning"} className="step-status-code font-mono text-[10px]">
                       {shownOutcome.response.status} {shownOutcome.response.statusText}
-                    </span>
+                    </Badge>
                   ) : (
-                    <span className="step-status-code tone-bad">Error</span>
+                    <Badge variant="destructive" className="step-status-code text-[10px]">Error</Badge>
                   )}
-                  <span className="step-duration">
+                  <span className="step-duration font-mono text-[11px] tabular-nums text-muted-foreground">
                     {formatMs(shownOutcome.ok ? shownOutcome.response.durationMs : shownOutcome.durationMs)}
                   </span>
                 </div>
@@ -230,19 +235,21 @@ export function StepDetailPanel({
           </section>
 
           {!readOnly && (
-            <div className="step-detail-send-wrap">
-              <button
+            <div className="step-detail-send-wrap flex flex-wrap items-center gap-2">
+              <Button
                 type="button"
-                className="link-btn"
+                variant="link"
+                size="xs"
+                className="link-btn h-auto p-0"
                 disabled={flowRunning || Boolean(sending)}
                 onClick={handleSendJustThis}
               >
                 {sending ? "Sending..." : "Send just this step"}
-              </button>
+              </Button>
               {sending && (
-                <button type="button" className="link-btn" onClick={() => stop(sending.id)}>
+                <Button type="button" variant="link" size="xs" className="link-btn h-auto p-0" onClick={() => stop(sending.id)}>
                   Stop
-                </button>
+                </Button>
               )}
               {sendError && (
                 <p className="step-inline-error" role="status">
@@ -280,11 +287,14 @@ export function StepDetailPanel({
       )}
 
       {!readOnly && (
-        <div className="flow-panel-foot">
-          <button type="button" className="secondary" onClick={onOpenSettings}>
-            All step settings
-          </button>
-        </div>
+        <>
+          <Separator className="my-2" />
+          <div className="flow-panel-foot">
+            <Button type="button" variant="secondary" size="sm" onClick={onOpenSettings}>
+              All step settings
+            </Button>
+          </div>
+        </>
       )}
     </aside>
   );

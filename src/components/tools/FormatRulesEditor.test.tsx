@@ -25,8 +25,8 @@ describe("FormatRulesEditor", () => {
     const html = render([{ when: { op: "gt", value: "90" }, tone: "critical" }]);
     expect(html).toContain('aria-label="Rule 1: when CPU"');
     expect(html).toContain('value="90"');
-    expect(html).toMatch(/<option value="critical" selected="">Critical<\/option>/);
-    expect(html).toMatch(/<option value="gt" selected="">is greater than<\/option>/);
+    expect(html).toContain(">Critical<");
+    expect(html).toContain(">is greater than<");
     expect(html).toContain('aria-label="Remove rule 1"');
   });
 
@@ -36,8 +36,9 @@ describe("FormatRulesEditor", () => {
     expect(html).toContain("is empty");
   });
 
-  it("lists every op and every colour", () => {
+  it("shows the selected op and colour label in the closed select triggers", () => {
     const html = render([{ when: { op: "eq", value: "x" }, tone: "good" }]);
-    for (const label of ["is greater than", "is at least", "is less than", "is at most", "is not empty", "contains", "Good", "Warning", "Critical", "Info", "Muted"]) expect(html).toContain(`>${label}<`);
+    expect(html).toContain(">is<");
+    expect(html).toContain(">Good<");
   });
 });

@@ -1,10 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Copy } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { buildCopyOptions, primaryCopyResult, writeClipboard, type CopyOption, type CopyPayload, type CopyResult } from "../lib/copyFormats";
-import { ExitDiv } from "./ExitDiv";
 import { usePageActive } from "./pageActive";
-import { CheckIcon, ChevronDownIcon, CopyIcon } from "./shell/Icons";
-import { useEscape } from "./useEscape";
 
 interface Props {
   payload: CopyPayload;
@@ -19,57 +25,14 @@ interface Props {
 export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Props) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
-  const groupRef = useRef<HTMLDivElement>(null);
-  const caretRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
   const pageActive = usePageActive();
-
-  useEscape(() => setOpen(false), open);
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   useEffect(() => {
     if ((disabled || !pageActive) && open) setOpen(false);
   }, [disabled, pageActive, open]);
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPos(null);
-      return;
-    }
-    const anchor = groupRef.current?.getBoundingClientRect();
-    if (!anchor) return;
-    const right = Math.max(8, window.innerWidth - anchor.right);
-    const menuRect = menuRef.current?.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - anchor.bottom - 8;
-    const menuH = menuRect?.height ?? 0;
-    const top = menuH > 0 && spaceBelow < menuH && anchor.top - 8 >= menuH ? anchor.top - menuH - 4 : anchor.bottom + 4;
-    setPos({ top: Math.max(8, top), right });
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!menuRef.current?.contains(t) && !groupRef.current?.contains(t)) setOpen(false);
-    };
-    const onClose = (e: Event) => {
-      if (e.type === "scroll" && menuRef.current?.contains(e.target as Node)) return;
-      setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("resize", onClose);
-    window.addEventListener("scroll", onClose, true);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("resize", onClose);
-      window.removeEventListener("scroll", onClose, true);
-    };
-  }, [open]);
 
   const performCopy = async (result: CopyResult | null) => {
     if (!result) return;
@@ -90,29 +53,15 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
     void performCopy(opt.run());
   };
 
-  const onMenuKeyDown = (e: React.KeyboardEvent) => {
-    const buttons = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
-    if (buttons.length === 0) return;
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    let to = -1;
-    if (e.key === "ArrowDown") to = (i + 1) % buttons.length;
-    else if (e.key === "ArrowUp") to = (i - 1 + buttons.length) % buttons.length;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = buttons.length - 1;
-    else if (e.key === "Tab") setOpen(false);
-    if (to >= 0) {
-      e.preventDefault();
-      buttons[to].focus();
-    }
-  };
-
   const options = open ? buildCopyOptions(payload) : [];
 
   return (
-    <div ref={groupRef} className="copy-split">
-      <button
+    <div className="copy-split inline-flex items-center p-0 gap-0">
+      <Button
         type="button"
-        className={`copy-split-main ${copied ? "copied" : ""}`}
+        variant="outline"
+        size="xs"
+        className={cn("copy-split-main box-border h-[calc(26px*var(--ui-scale,1))] rounded-r-none border-[var(--border-hairline)] border-r-0", copied && "copied text-success")}
         disabled={disabled}
         onClick={onPrimaryClick}
         aria-label={label}
@@ -120,55 +69,45 @@ export function CopyMenu({ payload, disabled = false, label = "Copy body" }: Pro
       >
         <span className="icon-swap" data-active={copied ? "b" : "a"} aria-hidden="true">
           <span className="icon-swap-item a">
-            <CopyIcon size={12} />
+            <Copy className="size-3" />
           </span>
           <span className="icon-swap-item b">
-            <CheckIcon size={12} />
+            <Check className="size-3" />
           </span>
         </span>
         <span className="copy-split-label">{copied ? "Copied" : "Copy"}</span>
-      </button>
-      <button
-        ref={caretRef}
-        type="button"
-        className="copy-split-caret"
-        disabled={disabled}
-        aria-label="More copy options"
-        title="More copy options"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ChevronDownIcon size={11} />
-      </button>
-      {open &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <ExitDiv
-            ref={menuRef}
-            className="overflow-popover copy-popover rr-pop rr-pop-tr"
-            role="menu"
-            aria-label="Copy options"
-            onKeyDown={onMenuKeyDown}
-            style={pos ? { top: pos.top, right: pos.right } : { visibility: "hidden" }}
+      </Button>
+      <DropdownMenu open={open} onOpenChange={(next) => !disabled && setOpen(next)}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-xs"
+            className="copy-split-caret box-border h-[calc(26px*var(--ui-scale,1))] rounded-l-none border-[var(--border-hairline)]"
+            disabled={disabled}
+            aria-label="More copy options"
+            title="More copy options"
           >
-            {options.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="menuitem"
-                className={`overflow-item ${opt.separated ? "separated" : ""}`}
+            <ChevronDown className="size-3" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="copy-popover min-w-[180px]" aria-label="Copy options">
+          {options.map((opt) => (
+            <div key={opt.id}>
+              {opt.separated && <DropdownMenuSeparator />}
+              <DropdownMenuItem
                 disabled={opt.disabled}
                 title={opt.title}
-                onClick={() => onSelectOption(opt)}
+                className="justify-between gap-4 text-xs"
+                onSelect={() => onSelectOption(opt)}
               >
                 <span>{opt.label}</span>
-                {opt.hint && <span className="copy-option-hint">{opt.hint}</span>}
-              </button>
-            ))}
-          </ExitDiv>,
-          document.body,
-        )}
+                {opt.hint && <span className="copy-option-hint text-[11px] text-muted-foreground">{opt.hint}</span>}
+              </DropdownMenuItem>
+            </div>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

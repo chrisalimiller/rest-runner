@@ -1,3 +1,6 @@
+import { Badge } from "@/components/ui/badge";
+import { TableCell, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { statusClass } from "../../lib/format";
 import { iterationText } from "../../lib/testing/caseStatus";
 import { requestMs } from "../../lib/testing/testRun";
@@ -15,9 +18,14 @@ export function ResultRow({ result: r, selected, onSelect }: { result: CaseResul
   const s = resultStatus(r);
   const passedChecks = r.checks.filter((c) => c.passed).length;
   const firstFail = r.checks.find((c) => !c.passed);
+  const variant = s.cls === "ok" ? "success" : s.cls === "warn" ? "warning" : "destructive";
   return (
-    <tr className={`${selected ? "selected" : ""} ${r.passed ? "" : "failed"}`} onClick={onSelect}>
-      <td title={r.rowIndex !== null ? `CSV row ${r.rowIndex + 1}${r.repeatIndex ? `, repeat ${r.repeatIndex + 1}` : ""}` : undefined}>
+    <TableRow
+      data-state={selected ? "selected" : undefined}
+      className={cn("cursor-pointer", selected && "selected", !r.passed && "failed")}
+      onClick={onSelect}
+    >
+      <TableCell className="tabular-nums text-muted-foreground" title={r.rowIndex !== null ? `CSV row ${r.rowIndex + 1}${r.repeatIndex ? `, repeat ${r.repeatIndex + 1}` : ""}` : undefined}>
         {iterationText(r)}
         {r.notes.length > 0 && (
           <span className="note-dot" title={r.notes.join("\n")}>
@@ -25,17 +33,19 @@ export function ResultRow({ result: r, selected, onSelect }: { result: CaseResul
             <DotIcon label="●" />
           </span>
         )}
-      </td>
-      <td className="url-cell" title={firstFail ? `${firstFail.name}${firstFail.message ? `: ${firstFail.message}` : ""}` : r.caseName}>
+      </TableCell>
+      <TableCell className="url-cell" title={firstFail ? `${firstFail.name}${firstFail.message ? `: ${firstFail.message}` : ""}` : r.caseName}>
         <span className={`pass-mark ${r.passed ? "ok" : "bad"}`}><Mark glyph={r.passed ? "✓" : "✕"} /></span> {r.caseName}
-      </td>
-      <td>
-        <span className={`status ${s.cls}`}>{s.label}</span>
-      </td>
-      <td className={passedChecks === r.checks.length ? "" : "status bad"}>
+      </TableCell>
+      <TableCell>
+        <Badge variant={variant} className={cn("rounded-sm px-1.5 py-0 font-mono text-[11px] status", s.cls)}>
+          {s.label}
+        </Badge>
+      </TableCell>
+      <TableCell className={cn("tabular-nums", passedChecks !== r.checks.length && "status bad")}>
         {passedChecks}/{r.checks.length}
-      </td>
-      <td>{requestMs(r)} ms</td>
-    </tr>
+      </TableCell>
+      <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">{requestMs(r)} ms</TableCell>
+    </TableRow>
   );
 }

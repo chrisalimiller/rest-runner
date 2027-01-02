@@ -12,18 +12,46 @@
   position: relative;
   min-width: 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+  grid-template-columns: minmax(0, 1fr) var(--panel-eff-w, var(--panel-w));
 }
 
 /* The drag handle sits on the panel's left edge, over the panel's own border. */
-.flow-pane > .flows-panel-splitter {
+.flow-body > .flows-panel-splitter {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: var(--panel-w);
+  right: var(--panel-eff-w, var(--panel-w));
   width: 1px;
-  z-index: 3;
+  z-index: 36;
+}
+
+/* NodeSettings overlays the reserved right column below .flow-head, so it never covers header controls or Tidy layout. */
+.flow-body > .flow-panel.rr-overlay-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 35;
+  box-sizing: border-box;
+  width: var(--panel-eff-w, var(--panel-w, 360px));
+  max-width: calc(100% - 48px);
+  box-shadow: -12px 0 32px var(--shadow-pop);
+}
+
+@media (max-width: 1024px) {
+  .flow-pane {
+    --panel-eff-w: min(var(--panel-w, 260px), 230px);
+  }
 }
 
 .flow-main {
@@ -36,16 +64,18 @@
 
 .flow-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-muted);
+  gap: 6px 12px;
+  min-height: calc(40px * var(--ui-scale, 1));
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: color-mix(in srgb, var(--bg-soft) 65%, var(--bg));
   flex: none;
   min-width: 0;
 }
 
 .flow-head .send {
-  height: calc(30px * var(--ui-scale));
   /* The Run button keeps its size; the title and the schedule chip give way instead. */
   flex: none;
   white-space: nowrap;
@@ -61,17 +91,33 @@
   inset: -4px 0;
 }
 
-.flow-head .secondary {
-  height: calc(30px * var(--ui-scale));
-  padding: 0 12px;
-  border: 1px solid var(--btn-border);
+.flow-head-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+  margin-left: auto;
+  max-width: 100%;
 }
 
+@media (max-width: 680px) {
+  .flow-head-actions {
+    flex-wrap: wrap;
+    flex: 0 1 auto;
+  }
+}
+
+.flow-head > .flow-title,
 .flow-title {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 0 1 420px;
+  overflow: hidden;
+  flex: 1 1 200px;
+  max-width: 420px;
 }
 
 .flow-title input {
@@ -80,6 +126,8 @@
   background: transparent;
   padding: 1px 6px;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .flow-title input:hover {
@@ -147,8 +195,8 @@
   flex: 0 0 var(--palette-w);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 8px;
+  gap: 8px;
+  padding: 8px 8px 16px;
   border-right: 1px solid var(--border-muted);
   background: var(--bg-soft);
   overflow-y: auto;
@@ -157,13 +205,13 @@
 .palette-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .palette-group-title {
-  padding: 0 4px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
   color: var(--muted);
 }
 
@@ -175,27 +223,40 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: calc(26px * var(--ui-scale));
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--btn-bg);
+  min-height: calc(26px * var(--ui-scale));
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--text-soft);
   font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: grab;
   user-select: none;
   touch-action: none;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.palette-item > span:not(.palette-swatch) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .palette-item:hover {
-  background: var(--btn-hover);
+  background: var(--bg-hover);
   color: var(--text);
 }
 
 .palette-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-xs);
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--node-color, var(--other));
 }
 
@@ -252,7 +313,7 @@
   --xy-controls-button-background-color: var(--btn-bg);
   --xy-controls-button-background-color-hover: var(--btn-hover);
   --xy-controls-button-color: var(--text-soft);
-  --xy-controls-button-border-color: var(--border);
+  --xy-controls-button-border-color: var(--border-muted);
   --xy-minimap-background-color: var(--bg-inset);
   --xy-minimap-mask-background-color: var(--minimap-mask);
   --xy-minimap-node-background-color: var(--border);
@@ -260,6 +321,23 @@
   --xy-selection-background-color: var(--accent-subtle);
   --xy-selection-border: 1px dotted var(--accent-fg);
   font-family: var(--sans);
+}
+
+.flow-canvas .react-flow__controls {
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  box-shadow: 0 2px 8px var(--shadow-xs);
+}
+
+.flow-canvas .react-flow__attribution {
+  opacity: 0.55;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.flow-canvas .react-flow__attribution:hover,
+.flow-canvas .react-flow__attribution:focus-within {
+  opacity: 1;
 }
 
 .flow-canvas .react-flow__attribution a {
@@ -278,18 +356,23 @@
 /* Step node */
 .flow-node {
   width: 220px;
-  padding: 8px 10px 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-soft);
+  padding: 10px 12px;
+  border: 1px solid var(--border-muted);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-soft) 92%, var(--bg));
   color: var(--text);
   font-size: var(--fs-sm);
-  box-shadow: 0 1px 0 var(--shadow-xs);
+  box-shadow: 0 1px 2px var(--shadow-xs), inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.flow-node:hover {
+  border-color: var(--border);
 }
 
 .flow-node.selected {
   border-color: var(--accent-fg);
-  box-shadow: 0 0 0 1px var(--accent-fg);
+  box-shadow: 0 0 0 1px var(--accent-fg), 0 4px 12px var(--shadow-xs);
 }
 
 .flow-node.has-error {
@@ -327,15 +410,16 @@
 
 .flow-node-kind {
   flex: 1;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--node-color, var(--muted));
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .flow-node-badge {
   font-size: var(--fs-xs);
   color: var(--muted);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .flow-node-problem {
@@ -437,7 +521,7 @@
 }
 
 .flow-node-output .flow-handle {
-  right: -16px;
+  right: -18px;
 }
 
 .flow-node .flow-handle.out-passed { background: var(--ok); }
@@ -507,9 +591,9 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 14px 16px 32px;
   border-left: 1px solid var(--border-muted);
-  background: var(--bg-inset);
+  background: color-mix(in srgb, var(--bg-inset) 88%, var(--bg-soft));
 }
 
 @container flow-panel (width < 360px) {
@@ -525,15 +609,20 @@
 
 .flow-panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
+  min-width: 0;
 }
 
 .flow-panel-head > .section-title,
 .flow-panel-head > .mono {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .flow-panel p {
@@ -542,7 +631,11 @@
 
 .flow-earlier {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
+}
+
+.flow-panel .flow-earlier .link-btn {
+  padding-left: 0;
 }
 
 .flow-field {
@@ -581,6 +674,8 @@
 
 .flow-field .env-picker-btn {
   width: 100%;
+  min-width: 0;
+  max-width: none;
   height: auto;
   padding: 6px 8px;
   border: 1px solid var(--border);
@@ -602,14 +697,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0;
-  padding: 10px 0 0;
-  border: 0;
-  border-top: 1px solid var(--border-muted);
-}
-
-.flow-fieldset {
   min-width: 0;
+  margin: 4px 0 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
 }
 
 .flow-fieldset > * {
@@ -621,8 +713,11 @@
   gap: 8px 16px;
 }
 
-.flow-fieldset legend {
-  padding: 0 0 4px;
+.flow-fieldset > legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 2px;
 }
 
 .flow-panel .search {
@@ -709,13 +804,16 @@ button.flow-problem:hover:not(:disabled) {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 6px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
   text-align: left;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
 .flow-step-head:hover {
   background: var(--bg-hover);
+  border-color: var(--border-muted);
 }
 
 .flow-step-mark {
@@ -753,6 +851,7 @@ button.flow-problem:hover:not(:disabled) {
   font-size: var(--fs-xs);
   color: var(--muted);
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -824,9 +923,10 @@ button.flow-problem:hover:not(:disabled) {
 
 .flow-report-child {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   margin: 10px 0;
   padding: 8px 10px;
   border: 1px solid var(--border-muted);
@@ -866,8 +966,22 @@ table.results.flow-report-steps td {
 }
 
 .tidy-btn {
-  font-size: var(--fs-sm);
-  padding: 3px 10px;
+  height: calc(26px * var(--ui-scale, 1));
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  background: var(--bg-overlay);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--r-md);
+  color: var(--text-soft);
+  box-shadow: 0 2px 8px var(--shadow-xs);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.tidy-btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 .flow-node.compact {
@@ -1069,7 +1183,7 @@ table.results.flow-report-steps td {
   font-size: var(--fs-sm);
   white-space: nowrap;
   color: var(--text-soft);
-  max-width: 260px;
+  max-width: min(420px, 100%);
   min-width: 0;
   flex: 0 1 auto;
 }
@@ -1172,20 +1286,18 @@ table.results.flow-report-steps td {
 }
 
 /* Rows view: tiles, row table and the picked row's steps */
-.flow-view-switch { display: inline-flex; gap: 2px; padding: 2px; margin: 6px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2, transparent); }
-.flow-view-switch button { padding: 3px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.flow-view-switch button.on { background: var(--accent-soft, var(--border)); color: var(--text); font-weight: 600; }
+.flow-view-switch { margin: 6px 0; }
 .flow-rows { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .flow-rows-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
 .flow-rows-tiles .stat { padding: 6px 8px; }
 .flow-rows-filter { padding: 0; }
-.flow-rows-table { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.flow-rows-table { max-height: 240px; overflow: auto; border: 1px solid var(--border-muted); border-radius: var(--r-md); }
 .flow-rows-table tbody tr { cursor: pointer; }
 .flow-rows-detail { min-width: 0; }
 .rows-steps { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.rows-step-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; border-radius: 6px; }
+.rows-step-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 6px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; border-radius: var(--r-sm); }
 .rows-step-head:not(:disabled) { cursor: pointer; }
-.rows-step-head:not(:disabled):hover { background: var(--hover, rgba(127, 127, 127, 0.12)); }
+.rows-step-head:not(:disabled):hover { background: var(--bg-hover); }
 .rows-step-head .flow-step-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows-step-body { padding: 4px 6px 8px 22px; min-width: 0; overflow-x: auto; }
 .flow-rows .flow-rows-table table.results th, .flow-rows .flow-rows-table table.results td { padding: 5px 10px; }

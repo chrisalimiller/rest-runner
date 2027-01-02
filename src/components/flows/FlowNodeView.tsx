@@ -1,10 +1,16 @@
 import { Handle, NodeResizer, Position, useStore, type Node, type NodeProps } from "@xyflow/react";
+import { Plus, RotateCw } from "lucide-react";
 import { createContext, useContext } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { NODE_TYPE_LABELS } from "../../lib/flows/flows";
 import { CANVAS_STATUS_LABELS, type CanvasStatus } from "../../lib/flows/nodeAccessibility";
 import { COMPACT_ZOOM } from "../../lib/flows/view";
 import { NODE_OUTPUTS, type FlowNode, type FlowOutput, type NoteNode } from "../../lib/flows/types";
-import { Mark, RetryIcon } from "../shell/Icons";
+import { Mark } from "../shell/Icons";
 
 export interface StepData extends Record<string, unknown> {
   node: FlowNode;
@@ -91,57 +97,79 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
     );
   }
   return (
-    <div className={`flow-node type-${node.type} ${selected ? "selected" : ""} ${status ? `st-${status}` : ""} ${problem ? `has-${problem}` : ""}`}>
+    <div
+      className={cn(
+        "flow-node rounded-lg border border-border bg-card shadow-sm transition-colors",
+        `type-${node.type}`,
+        selected && "selected ring-1 ring-primary/60",
+        status && `st-${status}`,
+        problem && `has-${problem}`,
+      )}
+    >
       {node.type !== "start" && node.type !== "schedule" && <Handle type="target" position={Position.Left} id="in" className="flow-handle in" />}
       <div className="flow-node-head">
-        <span className="flow-node-kind">{NODE_TYPE_LABELS[node.type]}</span>
+        <span className="flow-node-kind text-xs font-medium text-muted-foreground">
+          {NODE_TYPE_LABELS[node.type]}
+        </span>
         {retry > 0 && (
-          <span className="flow-node-badge" title={`Retries up to ${retry} time${retry === 1 ? "" : "s"}`}>
-            <RetryIcon size={10} label="↻" /> {retry}
-          </span>
+          <Badge variant="outline" className="flow-node-badge gap-0.5 px-1.5 py-0 text-[10px]" title={`Retries up to ${retry} time${retry === 1 ? "" : "s"}`}>
+            <RotateCw className="size-2.5" aria-hidden /> {retry}
+          </Badge>
         )}
         {node.type === "schedule" && !node.enabled && (
-          <span className="flow-node-badge" title="This schedule is turned off">
+          <Badge variant="secondary" className="flow-node-badge px-1.5 py-0 text-[10px]" title="This schedule is turned off">
             off
-          </span>
+          </Badge>
         )}
         {runs !== undefined && runs > 1 && (
-          <span className="flow-node-badge" title={`Ran ${runs} times in this run (a loop, a retry or a repeated branch)`}>
+          <Badge variant="secondary" className="flow-node-badge px-1.5 py-0 text-[10px]" title={`Ran ${runs} times in this run (a loop, a retry or a repeated branch)`}>
             {runs} runs
-          </span>
+          </Badge>
         )}
         {node.type === "run-request" && checkCount > 0 && (
-          <span className="flow-node-badge" title={`${checkCount} check${checkCount === 1 ? "" : "s"} on the response`}>
+          <Badge variant="outline" className="flow-node-badge px-1.5 py-0 text-[10px]" title={`${checkCount} check${checkCount === 1 ? "" : "s"} on the response`}>
             {checkCount} check{checkCount === 1 ? "" : "s"}
-          </span>
+          </Badge>
         )}
         {node.type === "run-request" && statusCode !== undefined && (
-          <span className={`flow-node-badge code-${statusCode === null ? "none" : statusCode >= 400 ? "bad" : "ok"}`} title={statusCode === null ? "No response came back" : `Last response: ${statusCode}`}>
+          <Badge
+            variant={statusCode === null || statusCode >= 400 ? "destructive" : "success"}
+            className={cn("flow-node-badge px-1.5 py-0 font-mono text-[10px]", `code-${statusCode === null ? "none" : statusCode >= 400 ? "bad" : "ok"}`)}
+            title={statusCode === null ? "No response came back" : `Last response: ${statusCode}`}
+          >
             {statusCode === null ? "ERR" : statusCode}
-          </span>
+          </Badge>
         )}
         {problem && (
-          <span className={`flow-node-problem ${problem}`} title={problemText}>
-            !
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className={cn("flow-node-problem", problem)} title={problemText}>
+                !
+              </span>
+            </TooltipTrigger>
+            {problemText && <TooltipContent side="top">{problemText}</TooltipContent>}
+          </Tooltip>
         )}
         {status && <StatusMark status={status} />}
       </div>
-      <div className="flow-node-label" title={label}>
+      <div className="flow-node-label text-[13px] font-medium text-foreground" title={label}>
         {label}
       </div>
       {detail && (
-        <div className="flow-node-detail mono" title={detail}>
+        <div className="flow-node-detail mono text-[11px] text-muted-foreground" title={detail}>
           {detail}
         </div>
       )}
       <div className="flow-node-outputs">
         {outputs.map((o) => (
           <div key={o} className={`flow-node-output out-${o}`}>
-            {OUTPUT_LABELS[o] && <span>{OUTPUT_LABELS[o]}</span>}
+            {OUTPUT_LABELS[o] && <span className="text-[11px] text-muted-foreground">{OUTPUT_LABELS[o]}</span>}
             {!actions.readOnly && addable?.includes(o) && (
-              <button
-                className={`flow-add nodrag nopan ${hintAdd ? "hint" : ""}`}
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-xs"
+                className={cn("flow-add nodrag nopan size-[18px] rounded-full p-0", hintAdd && "hint")}
                 aria-label={`Add a step after ${label}${OUTPUT_LABELS[o] ? `, on ${OUTPUT_LABELS[o]}` : ""}`}
                 title={hintAdd ? "Add a Run step after Start" : "Add a step"}
                 onClick={(e) => {
@@ -150,8 +178,8 @@ export function StepNodeView({ data, selected }: NodeProps<StepRFNode>) {
                   actions.onAdd(node.id, o, { x: r.right, y: r.top });
                 }}
               >
-                +
-              </button>
+                <Plus className="size-3" />
+              </Button>
             )}
             <Handle type="source" position={Position.Right} id={o} className={`flow-handle out-${o}`} />
           </div>
@@ -167,7 +195,7 @@ export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
   const actions = useContext(CanvasActions);
   const text = useContext(NoteTexts).get(node.id) ?? node.text;
   return (
-    <div className={`flow-note ${selected ? "selected" : ""}`}>
+    <div className={cn("flow-note rounded-lg border border-border/90 bg-card/95 shadow-sm", selected && "selected")}>
       <NodeResizer
         isVisible={selected && !actions.readOnly}
         minWidth={120}
@@ -177,8 +205,8 @@ export function NoteNodeView({ data, selected }: NodeProps<NoteRFNode>) {
         onResizeEnd={(_e, p) => actions.onNoteResize(node.id, Math.round(p.width), Math.round(p.height))}
       />
       <div className="flow-note-grip" title="Drag to move" />
-      <textarea
-        className="flow-note-text nodrag nowheel"
+      <Textarea
+        className="flow-note-text nodrag nowheel h-full min-h-0 resize-none border-0 bg-transparent p-2 text-[12px] leading-relaxed text-foreground shadow-none focus-visible:ring-0"
         value={text}
         placeholder="Write a note…"
         readOnly={actions.readOnly}

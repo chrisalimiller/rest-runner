@@ -1,4 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { maskSecrets, storedSecrets } from "../../lib/secrets";
 import { sourceLabel, type VariableSource } from "../../lib/variables";
 import type { VariablesApi } from "./VariablesContext";
@@ -108,12 +116,11 @@ export function VariableHoverCard({ api, target, rowColumns, onEnter, onLeave, o
   const masked = (v: string) => maskSecrets(v, secrets);
 
   return (
-    <div
+    <Card
       ref={ref}
       data-state="open"
       data-instant={target.instant ? "true" : undefined}
-      className={`variable-card rr-pop-card ${pos?.above ? "above" : ""}`}
-      role="dialog"
+      className={cn("variable-card rr-pop-card gap-0 rounded-md border border-border bg-popover text-popover-foreground shadow-lg shadow-black/30", pos?.above && "above")}
       aria-label={`Variable ${name}`}
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, width: WIDTH }}
       onMouseEnter={onEnter}
@@ -121,12 +128,17 @@ export function VariableHoverCard({ api, target, rowColumns, onEnter, onLeave, o
     >
       <div className="variable-card-head">
         <code className="var-chip">{name}</code>
-        <span className={`source-chip source-${source.kind}`}>{sourceLabel(source)}</span>
+        <Badge
+          variant={source.kind === "unset" ? "warning" : source.kind === "script" ? "info" : "secondary"}
+          className={`source-chip source-${source.kind} px-1.5 py-0 text-[10px]`}
+        >
+          {sourceLabel(source)}
+        </Badge>
       </div>
       <div className="variable-card-field">
-        <input
+        <Input
           ref={input}
-          className="variables-input mono"
+          className="variables-input mono h-7 text-xs"
           type={sensitive && !reveal ? "password" : "text"}
           aria-label={`Value of ${name}`}
           placeholder={winner ? undefined : `Value for ${(api.environments.find((e) => e.id === envId)?.name ?? "Environment 1") || "(unnamed)"}`}
@@ -155,28 +167,33 @@ export function VariableHoverCard({ api, target, rowColumns, onEnter, onLeave, o
           }}
         />
         {sensitive && (
-          <button className="link-btn small" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}>
+          <Button type="button" variant="link" size="xs" className="link-btn small" onClick={() => setReveal((r) => !r)} aria-pressed={reveal}>
             {reveal ? "Hide" : "Show"}
-          </button>
+          </Button>
         )}
       </div>
       {!winner && (
         <div className="variable-card-add">
-          <label className="small">
-            <input type="checkbox" checked={newSecret} onChange={(e) => setNewSecret(e.target.checked)} /> Secret
-          </label>
+          <Label className="small inline-flex cursor-pointer items-center gap-1.5 font-normal text-foreground">
+            <Checkbox checked={newSecret} onCheckedChange={(c) => setNewSecret(c === true)} /> Secret
+          </Label>
           {api.environments.length > 1 && (
-            <select value={envId ?? ""} onChange={(e) => setEnvId(e.target.value)} aria-label="Environment">
-              {api.environments.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name || "(unnamed)"}
-                </option>
-              ))}
-            </select>
+            <Select value={envId ?? ""} onValueChange={(v) => setEnvId(v)}>
+              <SelectTrigger aria-label="Environment" size="sm" className="h-6 w-auto min-w-[110px] px-1.5 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {api.environments.map((e) => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.name || "(unnamed)"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-          <button className="link-btn small" disabled={draft === ""} onClick={() => { save(); onClose(true); }}>
+          <Button type="button" variant="link" size="xs" className="link-btn small" disabled={draft === ""} onClick={() => { save(); onClose(true); }}>
             {api.environments.length === 0 ? "Create Environment 1 and add" : `Add to ${(api.environments.find((e) => e.id === envId)?.name ?? "") || "(unnamed)"}`}
-          </button>
+          </Button>
         </div>
       )}
       {shadowed.map((l) => (
@@ -187,15 +204,15 @@ export function VariableHoverCard({ api, target, rowColumns, onEnter, onLeave, o
       {rowColumns?.includes(name) && <div className="muted small">In the rows, the column {name} wins.</div>}
       <div className="hint small muted">{winner ? `Enter saves · Esc cancels · edits the ${winner.kind === "script" ? "script variable" : `value in ${winner.envName || "(unnamed)"}`}` : "Not set by a script or the active environment"}</div>
       <div className="variable-card-links">
-        <button className="link-btn small" onClick={() => { api.showInSidebar(name); onClose(false); }}>
+        <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => { api.showInSidebar(name); onClose(false); }}>
           Show in Variables
-        </button>
+        </Button>
         {winner?.kind === "script" && (
-          <button className="link-btn small" onClick={() => { api.clearScript(name); onClose(false); }}>
+          <Button type="button" variant="link" size="xs" className="link-btn small h-auto p-0" onClick={() => { api.clearScript(name); onClose(false); }}>
             Clear script value
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

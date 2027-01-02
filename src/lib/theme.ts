@@ -41,7 +41,7 @@ function syncNativeTheme(pref: ThemePref, resolved: ResolvedTheme) {
     const win = getCurrentWindow();
     void win.setTheme(pref === "system" ? null : pref).catch(() => {});
     // The window behind the page (seen while resizing); keep it the same as --bg.
-    void win.setBackgroundColor(resolved === "light" ? "#e9edf2" : "#0d1117").catch(() => {});
+    void win.setBackgroundColor(resolved === "light" ? "#ffffff" : "#0d1117").catch(() => {});
   } catch {
     // Best effort only.
   }

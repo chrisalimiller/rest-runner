@@ -17,7 +17,10 @@ button.copy-split-main,
 button.copy-split-caret,
 button.env-picker-btn,
 button.method-trigger,
-button.earlier-trigger {
+button.earlier-trigger,
+button.rtab-add,
+div.win-controls > button,
+button.use-in-btn {
   transition:
     background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
@@ -41,6 +44,9 @@ button.copy-split-caret:active:not(:disabled),
 button.env-picker-btn:active:not(:disabled),
 button.method-trigger:active:not(:disabled),
 button.earlier-trigger:active:not(:disabled),
+button.rtab-add:active:not(:disabled),
+div.win-controls > button:active:not(:disabled),
+button.use-in-btn:active:not(:disabled),
 .url-row button.send:active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -120,6 +126,9 @@ button.copy-split-main {
   button.env-picker-btn:active:not(:disabled),
   button.method-trigger:active:not(:disabled),
   button.earlier-trigger:active:not(:disabled),
+  button.rtab-add:active:not(:disabled),
+  div.win-controls > button:active:not(:disabled),
+  button.use-in-btn:active:not(:disabled),
   .url-row button.send:active:not(:disabled) {
     transform: none;
   }

@@ -1,4 +1,7 @@
 import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 interface Props {
   label: string;
@@ -33,28 +36,41 @@ export function PresetField({ label, value, onChange, presets, min, max, step, f
 
   return (
     <div className="preset-field">
-      <span id={labelId}>{label}</span>
-      <span className="seg" role="group" aria-labelledby={labelId}>
-        {presets.map((p) => (
-          <button
-            key={p}
+      <span id={labelId} className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="seg inline-flex items-center rounded-md border border-border bg-muted p-0.5" role="group" aria-labelledby={labelId}>
+        {presets.map((p) => {
+          const active = !custom && value === p;
+          return (
+            <Button
+              key={p}
+              type="button"
+              variant={active ? "secondary" : "ghost"}
+              size="xs"
+              className={cn("h-6 rounded-[4px] border-0 px-2 text-xs shadow-none", active && "on bg-popover text-foreground shadow-xs")}
+              aria-pressed={active}
+              disabled={disabled}
+              onClick={() => {
+                setText("");
+                onChange(p);
+              }}
+            >
+              {format(p)}
+            </Button>
+          );
+        })}
+        <span className={cn("seg-custom inline-flex items-center gap-0.5 rounded-[4px] px-0.5", custom && "on bg-popover shadow-xs")}>
+          <Button
             type="button"
-            className={!custom && value === p ? "on" : ""}
-            aria-pressed={!custom && value === p}
-            disabled={disabled}
-            onClick={() => {
-              setText("");
-              onChange(p);
-            }}
+            variant="ghost"
+            size="icon-xs"
+            className="seg-step h-6 w-5"
+            aria-label={`Decrease ${label.toLowerCase()}`}
+            disabled={disabled || value <= min}
+            onClick={() => set(clamp(value - step, min, max))}
           >
-            {format(p)}
-          </button>
-        ))}
-        <span className={`seg-custom ${custom ? "on" : ""}`}>
-          <button type="button" className="seg-step" aria-label={`Decrease ${label.toLowerCase()}`} disabled={disabled || value <= min} onClick={() => set(clamp(value - step, min, max))}>
             −
-          </button>
-          <input
+          </Button>
+          <Input
             type="number"
             min={min}
             max={max}
@@ -63,6 +79,7 @@ export function PresetField({ label, value, onChange, presets, min, max, step, f
             aria-label={`Custom ${label.toLowerCase()}, ${min} to ${max}`}
             value={text}
             disabled={disabled}
+            className="h-6 w-16 border-0 bg-transparent px-1 text-center text-xs shadow-none focus-visible:ring-1"
             onChange={(e) => {
               const t = e.target.value;
               setText(t);
@@ -73,10 +90,18 @@ export function PresetField({ label, value, onChange, presets, min, max, step, f
               if (text !== "") setText(String(value));
             }}
           />
-          {unit && <span className="seg-unit">{unit}</span>}
-          <button type="button" className="seg-step" aria-label={`Increase ${label.toLowerCase()}`} disabled={disabled || value >= max} onClick={() => set(clamp(value + step, min, max))}>
+          {unit && <span className="seg-unit pr-1 text-[11px] text-muted-foreground">{unit}</span>}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="seg-step h-6 w-5"
+            aria-label={`Increase ${label.toLowerCase()}`}
+            disabled={disabled || value >= max}
+            onClick={() => set(clamp(value + step, min, max))}
+          >
             +
-          </button>
+          </Button>
         </span>
       </span>
     </div>

@@ -1,8 +1,21 @@
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { OP_LABELS, OPS_FOR_SOURCE, opNeedsValue, SOURCE_LABELS } from "../../lib/testing/assertions";
 import type { AssertionResult } from "../../lib/testing/caseStatus";
 import { newAssertion } from "../../lib/testing/suites";
 import type { Assertion, AssertionSource } from "../../lib/testing/types";
-import { CloseIcon, Mark } from "../shell/Icons";
+import { Mark } from "../shell/Icons";
 
 interface Props {
   assertions: Assertion[];
@@ -38,105 +51,123 @@ export function AssertionEditor({ assertions, onChange, results, unit = "case" }
       }),
     );
 
+  const resultFor = (a: Assertion) => (a.enabled ? results?.get(a.id) : undefined);
+
   const lastResult = (a: Assertion) => {
-    const r = a.enabled ? results?.get(a.id) : undefined;
-    if (!r) return <span className="muted">—</span>;
+    const r = resultFor(a);
+    if (!r) return <span className="muted assertion-dash">—</span>;
     return (
-      <span className={r.passed ? "tone-ok" : "tone-bad"} title={r.actual}>
-        <Mark glyph={r.passed ? "✓" : "✕"} /> {r.actual}
+      <span
+        className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5", r.passed ? "tone-ok" : "tone-bad")}
+        title={r.actual}
+      >
+        <span className="inline-flex shrink-0 items-center">
+          <Mark glyph={r.passed ? "✓" : "✕"} />
+        </span>
+        <span className="truncate">{r.actual}</span>
       </span>
     );
   };
 
   return (
-    <div className="assertions">
-      <div className="table-scroll">
-      <table className="kv assertion-table">
-        <thead>
-          <tr>
-            <th className="kv-check" />
-            <th className="col-source">Check</th>
-            <th>Property</th>
-            <th className="col-op">Condition</th>
-            <th>Expected</th>
-            {results && <th className="col-result">Last result</th>}
-            <th className="kv-del" />
-          </tr>
-        </thead>
-        <tbody>
-          {assertions.map((a) => (
-            <tr key={a.id} className={a.enabled ? "" : "disabled"}>
-              <td className="kv-check">
-                <input type="checkbox" checked={a.enabled} onChange={(e) => update(a.id, { enabled: e.target.checked })} aria-label="Enabled" />
-              </td>
-              <td data-label="Check">
-                <select value={a.source} onChange={(e) => update(a.id, { source: e.target.value as AssertionSource })} aria-label="Check">
-                  {SOURCES.map((s) => (
-                    <option key={s} value={s}>
-                      {SOURCE_LABELS[s]}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td data-label="Property">
-                {PROPERTY_HINT[a.source] ? (
-                  <input value={a.property} onChange={(e) => update(a.id, { property: e.target.value })} placeholder={PROPERTY_HINT[a.source]} title={a.property || undefined} spellCheck={false} aria-label="Property" />
-                ) : (
-                  <span className="muted small">—</span>
-                )}
-              </td>
-              <td data-label="Condition">
-                <select value={a.op} onChange={(e) => update(a.id, { op: e.target.value as Assertion["op"] })} aria-label="Condition">
-                  {OPS_FOR_SOURCE[a.source].map((op) => (
-                    <option key={op} value={op}>
-                      {OP_LABELS[op]}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td className="expected-cell" data-label="Expected">
-                {opNeedsValue(a.op) ? (
-                  <input
-                    value={a.expected}
-                    title={a.expected || undefined}
-                    onChange={(e) => update(a.id, { expected: e.target.value })}
-                    placeholder={a.op === "isType" ? "string, number, boolean, array, object, null" : (EXPECTED_HINT[a.source] ?? "Value")}
-                    spellCheck={false}
-                    aria-label="Expected"
-                    className={/\{\{[^{}]+\}\}/.test(a.expected) ? "has-ph" : undefined}
-                  />
-                ) : (
-                  <span className="muted small">—</span>
-                )}
-                {results && <div className="last-result-inline small">{lastResult(a)}</div>}
-              </td>
-              {results && <td className="last-result" data-label="Last result">{lastResult(a)}</td>}
-              <td className="kv-del">
-                <button className="icon-btn" onClick={() => onChange(assertions.filter((x) => x.id !== a.id))} aria-label="Remove assertion" title="Remove">
-                  <CloseIcon />
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="assertions space-y-2">
+      <div className="table-scroll rounded-md border border-border bg-card">
+        <Table className="kv assertion-table">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="kv-check" />
+              <TableHead className="col-source">Check</TableHead>
+              <TableHead>Property</TableHead>
+              <TableHead className="col-op">Condition</TableHead>
+              <TableHead>Expected</TableHead>
+              {results && <TableHead className="col-result">Last result</TableHead>}
+              <TableHead className="kv-del" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {assertions.map((a) => (
+              <TableRow key={a.id} className={cn(!a.enabled && "disabled opacity-60")}>
+                <TableCell className="kv-check align-top">
+                  <Checkbox checked={a.enabled} onCheckedChange={(v) => update(a.id, { enabled: v === true })} aria-label="Enabled" />
+                </TableCell>
+                <TableCell className="align-top" data-label="Check">
+                  <Select value={a.source} onValueChange={(v) => update(a.id, { source: v as AssertionSource })}>
+                    <SelectTrigger size="sm" aria-label="Check" className="min-w-[110px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SOURCES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {SOURCE_LABELS[s]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell className="align-top" data-label="Property">
+                  {PROPERTY_HINT[a.source] ? (
+                    <Input className="h-7 text-xs" value={a.property} onChange={(e) => update(a.id, { property: e.target.value })} placeholder={PROPERTY_HINT[a.source]} title={a.property || undefined} spellCheck={false} aria-label="Property" />
+                  ) : (
+                    <span className="muted small assertion-dash">—</span>
+                  )}
+                </TableCell>
+                <TableCell className="align-top" data-label="Condition">
+                  <Select value={a.op} onValueChange={(v) => update(a.id, { op: v as Assertion["op"] })}>
+                    <SelectTrigger size="sm" aria-label="Condition" className="min-w-[120px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {OPS_FOR_SOURCE[a.source].map((op) => (
+                        <SelectItem key={op} value={op}>
+                          {OP_LABELS[op]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
+                <TableCell className="expected-cell align-top" data-label="Expected">
+                  {opNeedsValue(a.op) ? (
+                    <Input
+                      value={a.expected}
+                      title={a.expected || undefined}
+                      onChange={(e) => update(a.id, { expected: e.target.value })}
+                      placeholder={a.op === "isType" ? "string, number, boolean, array, object, null" : (EXPECTED_HINT[a.source] ?? "Value")}
+                      spellCheck={false}
+                      aria-label="Expected"
+                      className={cn("h-7 text-xs", /\{\{[^{}]+\}\}/.test(a.expected) && "has-ph")}
+                    />
+                  ) : (
+                    <span className="muted small assertion-dash">—</span>
+                  )}
+                  {resultFor(a) && <div className="last-result-inline small">{lastResult(a)}</div>}
+                </TableCell>
+                {results && <TableCell className="last-result align-top" data-label="Last result">{lastResult(a)}</TableCell>}
+                <TableCell className="kv-del align-top">
+                  <Button variant="ghost" size="icon-xs" onClick={() => onChange(assertions.filter((x) => x.id !== a.id))} aria-label="Remove assertion" title="Remove">
+                    <X className="size-3.5" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
-      <div className="assertion-add">
-        <button className="link-btn" onClick={() => onChange([...assertions, newAssertion()])}>
+      <div className="assertion-add flex flex-wrap gap-2">
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onChange([...assertions, newAssertion()])}>
           + Status
-        </button>
-        <button className="link-btn" onClick={() => onChange([...assertions, newAssertion({ source: "time", op: "lt", expected: "1000" })])}>
+        </Button>
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onChange([...assertions, newAssertion({ source: "time", op: "lt", expected: "1000" })])}>
           + Response time
-        </button>
-        <button className="link-btn" onClick={() => onChange([...assertions, newAssertion({ source: "json", property: "$.", op: "exists", expected: "" })])}>
+        </Button>
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onChange([...assertions, newAssertion({ source: "json", property: "$.", op: "exists", expected: "" })])}>
           + JSON path
-        </button>
-        <button className="link-btn" onClick={() => onChange([...assertions, newAssertion({ source: "header", property: "Content-Type", op: "contains", expected: "json" })])}>
+        </Button>
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onChange([...assertions, newAssertion({ source: "header", property: "Content-Type", op: "contains", expected: "json" })])}>
           + Header
-        </button>
-        <button className="link-btn" onClick={() => onChange([...assertions, newAssertion({ source: "body", op: "contains", expected: "" })])}>
+        </Button>
+        <Button variant="link" size="xs" className="link-btn text-xs" onClick={() => onChange([...assertions, newAssertion({ source: "body", op: "contains", expected: "" })])}>
           + Body text
-        </button>
+        </Button>
       </div>
       <p className="muted small">
         Each enabled row must pass for the {unit} to pass. Expected values can use {"{{variables}}"}. JSON values compare loosely, so 42 matches "42".

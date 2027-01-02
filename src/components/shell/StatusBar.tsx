@@ -1,4 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { useCertificates } from "../CertificatesDialog";
 import { navigate, type Target } from "../../lib/library/navigate";
 import { useLibrarySidebar } from "../../lib/librarySidebar";
@@ -63,43 +65,46 @@ export function StatusBar({ onLibrary, showsRequest, onShowRuns }: Props) {
   const dot = certDot(certNotAfter, !!certInUse, now);
 
   return (
-    <footer className="status-bar" aria-label="Status and tools">
+    <footer className="status-bar border-t border-border/60" aria-label="Status and tools">
       {onLibrary && sidebar && (
         <>
-          <button
-            type="button"
-            className={`sb-item sb-sidebar ${sidebar.open ? "on" : ""} ${sidebar.docked ? "docked" : ""}`}
+          <Button
+            variant="ghost"
+            size="xs"
+            className={`sb-item sb-sidebar h-auto justify-start bg-transparent font-normal hover:bg-[rgba(240,246,252,0.06)] transition-colors duration-100 ${sidebar.open ? "on" : ""} ${sidebar.docked ? "docked" : ""}`}
             aria-pressed={sidebar.open}
             aria-label="Library sidebar"
             aria-keyshortcuts="Control+B Meta+B"
             title={`${sidebar.open ? "Hide" : "Show"} the library sidebar (${MOD_KEY} B)`}
             onClick={sidebar.toggle}
           >
-            <SidebarIcon size={17} />
+            <SidebarIcon size={15} />
             <span className="sb-long">Sidebar</span>
-          </button>
-          <span className="sb-sep" aria-hidden />
+          </Button>
+          <Separator orientation="vertical" className="sb-sep my-auto h-[14px] bg-[var(--border-hairline)] opacity-70" />
         </>
       )}
       <div className="sb-activity" role="status">
         {running.length > 0 ? (
-          <button
-            type="button"
-            className="sb-act"
+          <Button
+            variant="ghost"
+            size="xs"
+            className="sb-act h-auto font-normal transition-colors duration-100"
             onClick={() => (running.length === 1 ? navigate(placeOf(running[0])) : onShowRuns())}
             title={running.length === 1 ? "Show what is running" : "Show what is running, in Runs"}
           >
             <RunnerMark live className="sb-runner" />
             <span className="sb-act-text">{running.length === 1 ? `${running[0].name || "(unnamed)"} running` : `${running.length} running`}</span>
-          </button>
+          </Button>
         ) : (
-          <span className="sb-idle">Nothing running</span>
+          <span className="sb-idle text-xs text-muted-foreground/70">Nothing running</span>
         )}
       </div>
       <div className="sb-right" role="group" aria-label="Side panels">
-        <button
-          type="button"
-          className={`sb-item ${panels.variables ? "on" : ""}`}
+        <Button
+          variant="ghost"
+          size="xs"
+          className={`sb-item h-auto font-normal transition-colors duration-100 ${panels.variables ? "on" : ""}`}
           data-variables-trigger
           aria-expanded={panels.variables}
           aria-controls="variables-panel"
@@ -112,10 +117,11 @@ export function StatusBar({ onLibrary, showsRequest, onShowRuns }: Props) {
           </span>
           {unfilled > 0 && <span className="sb-warn">{unfilledCount}</span>}
           <span className="sb-long">{unfilled > 0 ? "unfilled" : "Variables"}</span>
-        </button>
-        <button
-          type="button"
-          className={`sb-item ${panels.certificates ? "on" : ""}`}
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          className={`sb-item h-auto font-normal transition-colors duration-100 ${panels.certificates ? "on" : ""}`}
           data-certificates-trigger
           aria-expanded={panels.certificates}
           aria-controls="certificates-panel"
@@ -123,10 +129,10 @@ export function StatusBar({ onLibrary, showsRequest, onShowRuns }: Props) {
           title={`Certificates${certNote ? ` · ${certNote}` : ""}`}
           onClick={() => toggleSidePanel("certificates")}
         >
-          <LockIcon size={16} />
+          <LockIcon size={15} />
           {dot && <span className={`sb-dot tone-${dot}`} aria-hidden />}
           <span className="sb-long">{certVisible}</span>
-        </button>
+        </Button>
       </div>
     </footer>
   );

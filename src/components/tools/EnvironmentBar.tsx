@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { ENV_COLOR_VARS, type Environment } from "../../lib/environments";
 import { unlockNeedsConfirm, type ResolvedToolEnvironment } from "../../lib/tools/environment";
 import type { ToolEnvironment } from "../../lib/tools/types";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { LockIcon } from "../shell/Icons";
 import { useEscape } from "../useEscape";
 import "./environmentBar.css";
@@ -58,24 +61,53 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
 
   const picker = (label: React.ReactNode, className: string) => (
     <div className="env-bar-pick" ref={menuBox}>
-      <button type="button" className={className} aria-haspopup="true" aria-expanded={menu} onClick={() => setMenu((open) => !open)}>
+      <Button
+        type="button"
+        variant={className === "link-btn" ? "link" : "secondary"}
+        size="xs"
+        className={className}
+        aria-haspopup="true"
+        aria-expanded={menu}
+        onClick={() => setMenu((open) => !open)}
+      >
         {label}
-      </button>
+      </Button>
       {menu && (
-        <div className="env-bar-menu" role="group" aria-label="Lock this tool">
-          <span className="env-bar-menu-head">Only this tool</span>
+        <div
+          className="env-bar-menu rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl shadow-black/40"
+          role="group"
+          aria-label="Lock this tool"
+        >
+          <span className="env-bar-menu-head px-2 py-1 text-[11px] font-medium text-muted-foreground">Only this tool</span>
           {locked && (
-            <button type="button" onClick={unlock}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-auto w-full justify-start rounded-sm px-2 py-1.5 text-left text-xs font-normal transition-colors hover:bg-accent hover:text-accent-foreground"
+              onClick={unlock}
+            >
               Unlock and follow the app
-            </button>
+            </Button>
           )}
           {options.map((e) => {
             const current = locked && (e?.id ?? null) === lockedId;
             return (
-              <button type="button" key={e?.id ?? ""} aria-current={current ? "true" : undefined} onClick={() => choose({ kind: "locked", environmentId: e?.id ?? null })}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                key={e?.id ?? ""}
+                className={cn(
+                  "h-auto w-full justify-start gap-1.5 rounded-sm px-2 py-1.5 text-left text-xs font-normal transition-colors hover:bg-accent hover:text-accent-foreground",
+                  current && "bg-primary/10 text-primary",
+                )}
+                aria-current={current ? "true" : undefined}
+                onClick={() => choose({ kind: "locked", environmentId: e?.id ?? null })}
+              >
                 <LockIcon size={13} />
                 <span>Lock to {environmentLabel(e)}</span>
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -89,8 +121,8 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
     <div className="env-bar">
       {!locked ? (
         <div className="env-follow">
-          <span>
-            Follows the app: <span className="env-follow-name">{appName}</span>
+          <span className="text-muted-foreground">
+            Follows the app: <span className="env-follow-name text-foreground">{appName}</span>
           </span>
           {picker(
             <>
@@ -100,7 +132,7 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
           )}
         </div>
       ) : (
-        <div className={`env-strip ${on.usable ? "" : "gone"}`} style={{ "--lock": lockColor(on) } as React.CSSProperties}>
+        <div className={cn("env-strip rounded-md border border-border", !on.usable && "gone")} style={{ "--lock": lockColor(on) } as React.CSSProperties}>
           <span className="env-strip-icon">
             <LockIcon size={18} />
           </span>
@@ -116,19 +148,21 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
           </div>
           <div className="env-strip-actions">
             {picker("Change", "secondary")}
-            <button type="button" className="secondary" onClick={unlock}>
+            <Button type="button" variant="secondary" size="xs" className="secondary" onClick={unlock}>
               Unlock
-            </button>
+            </Button>
           </div>
         </div>
       )}
       {asking && (
-        <div className="env-ask" role="alert">
-          <span>
+        <Alert variant="warning" className="env-ask flex items-center gap-2 py-2">
+          <span className="flex-1 text-xs">
             Unlock this tool? Its next lookup will use <strong>{appName}</strong>.
           </span>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="xs"
             className="secondary"
             onClick={() => {
               setAsking(false);
@@ -136,17 +170,25 @@ export function EnvironmentBar({ on, app, environments, answersFrom, lateAction,
             }}
           >
             Unlock
-          </button>
-          <button type="button" className="secondary" autoFocus onClick={() => setAsking(false)}>
+          </Button>
+          <Button type="button" variant="outline" size="xs" className="secondary" autoFocus onClick={() => setAsking(false)}>
             Keep locked
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
-      {runningOn && <p className="env-stale" role="status">Looking up on <strong>{runningOn}</strong>…</p>}
+      {runningOn && (
+        <p className="env-stale text-muted-foreground" role="status">
+          Looking up on <strong className="text-foreground">{runningOn}</strong>…
+        </p>
+      )}
       {answersFrom !== null && !runningOn && (
-        <p className="env-stale" role="status">
+        <p className="env-stale text-muted-foreground" role="status">
           These answers are from <strong>{answersFrom}</strong>.
-          {on.usable && <> The tool now runs on <strong>{name}</strong>.{!actionOnly && " Look up to update them."}</>}
+          {on.usable && (
+            <>
+              {" "}The tool now runs on <strong>{name}</strong>.{!actionOnly && " Look up to update them."}
+            </>
+          )}
         </p>
       )}
       {lateAction && (

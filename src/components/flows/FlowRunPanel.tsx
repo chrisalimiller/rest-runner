@@ -1,6 +1,12 @@
+import { AlertCircle, AlertTriangle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import type { FlowView } from "../../lib/runs/jobs/flow";
 import { currentMasker } from "../../lib/secrets";
-import { useEffect, useState } from "react";
 import { Collapse } from "../Collapse";
 import { formatMs, whenLabel } from "../../lib/earlierSends";
 import type { FlowStep } from "../../lib/flows/types";
@@ -48,7 +54,13 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
   const child = step.child;
   return (
     <li className={`flow-step st-${step.status}`}>
-      <button className="flow-step-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="flow-step-head h-auto w-full justify-start font-normal text-foreground"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
         <span className={`flow-step-mark st-${step.status}`}><Mark glyph={mark} /></span>
         <span className="flow-step-name">{step.label}</span>
         {(step.branch || step.row !== undefined) && (
@@ -58,9 +70,9 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
             {step.row !== undefined ? `row ${step.row + 1}` : ""}
           </span>
         )}
-        {step.output && step.output !== "next" && <span className={`flow-step-out out-${step.output}`}>{step.output}</span>}
-        <span className="muted mono small">{formatMs(step.durationMs)}</span>
-      </button>
+        {step.output && step.output !== "next" && <span className={`flow-step-out shrink-0 out-${step.output}`}>{step.output}</span>}
+        <span className="muted mono small shrink-0">{formatMs(step.durationMs)}</span>
+      </Button>
       <Collapse open={open}>
         <div className="flow-step-body small">
           {step.notes.map((n, i) => (
@@ -88,9 +100,9 @@ function StepRow({ step, onFocus }: { step: FlowStep; onFocus: () => void }) {
               ))}
             </div>
           )}
-          <button className="link-btn" onClick={onFocus}>
+          <Button variant="link" size="xs" className="link-btn h-auto p-0" onClick={onFocus}>
             Show in the flow
-          </button>
+          </Button>
         </div>
       </Collapse>
     </li>
@@ -113,12 +125,26 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
   return (
     <aside className="flow-panel" aria-label="Flow run" inert={inert || undefined} aria-hidden={inert || undefined}>
       {(errors.length > 0 || warnings.length > 0) && (
-        <section className="flow-problems">
+        <section className="flow-problems flex flex-col gap-1.5">
           <span className="section-title">{errors.length ? "Fix before running" : "Check"}</span>
           {[...errors, ...warnings].map((p, i) => (
-            <button key={i} className={`flow-problem ${p.level} small`} onClick={() => p.nodeId && onFocusNode(p.nodeId)} disabled={!p.nodeId}>
-              {p.message}
-            </button>
+            <Button
+              key={i}
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={cn(
+                "flow-problem flex h-auto w-full cursor-pointer items-start justify-start gap-2 whitespace-normal rounded-md border px-2.5 py-2 text-left text-xs font-normal transition-colors disabled:cursor-default disabled:opacity-100",
+                p.level === "error"
+                  ? "error border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
+                  : "warning border-warning/35 bg-warning-subtle text-warning hover:bg-warning/15 hover:text-warning",
+              )}
+              onClick={() => p.nodeId && onFocusNode(p.nodeId)}
+              disabled={!p.nodeId}
+            >
+              {p.level === "error" ? <AlertCircle className="mt-0.5 size-3.5 shrink-0" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />}
+              <span>{p.message}</span>
+            </Button>
           ))}
         </section>
       )}
@@ -126,14 +152,19 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
       {!run && <p className="muted small">{inList ? "Press Run to start the flow. Each step's result shows here and in the list." : "Press Run to start the flow at its Start node. Each step's result shows here and on the Map."}</p>}
       {earlier && <div className="flow-earlier">{earlier}</div>}
 
-      {run?.error && <p className="small flow-problem error">{run.error}</p>}
+      {run?.error && (
+        <Alert variant="destructive" className="flow-problem error py-2 text-xs">
+          <AlertCircle className="size-3.5" />
+          <AlertDescription>{run.error}</AlertDescription>
+        </Alert>
+      )}
 
       {run && !run.error && (
         <section className="flow-run">
           <div className="flow-panel-head">
             <span className="section-title" title={formatDateTime(run.startedAt)}>{run.running ? "Running" : `Last run · ${whenLabel(new Date(run.startedAt).toISOString())}`}</span>
             <RunEnvironmentLabel run={run} current={currentEnvironment} />
-            <span className="muted mono small">{elapsed((run.finishedAt ?? now) - run.startedAt)}</span>
+            <Badge variant="outline" className="shrink-0 font-mono text-[10px] tabular-nums">{elapsed((run.finishedAt ?? now) - run.startedAt)}</Badge>
           </div>
           {run.end && (
             <div className={`flow-run-end end-${run.end}`}>
@@ -143,9 +174,9 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
               </span>
               {run.endReason && run.end !== "passed" && run.end !== "passed-handled" && <span className="small">{run.endReason}</span>}
               {onOpenReport && (
-                <button className="link-btn small" onClick={onOpenReport}>
+                <Button variant="link" size="xs" className="link-btn h-auto p-0" onClick={onOpenReport}>
                   Open report
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -154,16 +185,19 @@ export function FlowRunPanel({ problems, run, currentEnvironment, labelFor, onFo
               <span className="pulse-dot" aria-hidden /> {[...new Set(run.runningNodeIds)].map(labelFor).join(", ")}
             </p>
           )}
-          {run.saveError && <p className="small warning">Could not save this run: {run.saveError}</p>}
+          {run.saveError && (
+            <Alert variant="warning" className="py-2 text-xs">
+              <AlertTriangle className="size-3.5" />
+              <AlertDescription>Could not save this run: {run.saveError}</AlertDescription>
+            </Alert>
+          )}
           {loopSteps(run.steps).length > 0 && (
-            <div className="flow-view-switch" role="tablist" aria-label="Run view">
-              <button role="tab" aria-selected={view === "steps"} className={view === "steps" ? "on" : ""} onClick={() => setView("steps")}>
-                Steps
-              </button>
-              <button role="tab" aria-selected={view === "rows"} className={view === "rows" ? "on" : ""} onClick={() => setView("rows")}>
-                Rows
-              </button>
-            </div>
+            <Tabs variant="segmented" size="sm" value={view} onValueChange={(v) => setView(v as "steps" | "rows")} className="flow-view-switch gap-0">
+              <TabsList aria-label="Run view">
+                <TabsTrigger value="steps">Steps</TabsTrigger>
+                <TabsTrigger value="rows">Rows</TabsTrigger>
+              </TabsList>
+            </Tabs>
           )}
           {view === "rows" && loopSteps(run.steps).length > 0 ? (
             <FlowRowsView steps={run.steps} onRerunFailed={onRerunFailed} rerunOff={run.running ? "Wait for this run to finish." : undefined} />

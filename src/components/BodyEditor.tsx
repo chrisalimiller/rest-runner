@@ -1,3 +1,8 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { cn } from "@/lib/utils";
 import { findJsonProblem, formatJson } from "../lib/jsonFormat";
 import type { BodyMode, KeyValue } from "../lib/types";
 import { CodeEditor } from "./CodeEditor";
@@ -57,24 +62,48 @@ export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllows
   return (
     <div className="body-editor">
       {toolbar && (
-      <div className="body-modes">
-        {MODES.map(([value, label]) => (
-          <label key={value} className="radio">
-            <input type="radio" name="body-mode" checked={mode === value} onChange={() => onModeChange(value)} />
-            {label}
-          </label>
-        ))}
-        {mode === "json" && (
-          <>
-            <span className={`json-status ${problem ? "bad" : body.trim() ? "ok" : ""}`}>
-              {problem ? "Invalid JSON" : body.trim() ? "Valid JSON" : ""}
-            </span>
-            <button className="link-btn" onClick={format} disabled={problem !== null || body.trim() === ""} title="Format (Shift+Alt+F)">
-              Format
-            </button>
-          </>
-        )}
-      </div>
+        <div className="body-modes flex flex-wrap items-center gap-3">
+          <RadioGroup
+            value={mode}
+            onValueChange={(v) => onModeChange(v as BodyMode)}
+            className="flex flex-wrap items-center gap-3"
+          >
+            {MODES.map(([value, label]) => {
+              const id = `body-mode-${value}`;
+              return (
+                <div key={value} className="flex items-center gap-1.5">
+                  <RadioGroupItem value={value} id={id} />
+                  <Label htmlFor={id} className="radio cursor-pointer text-xs font-normal text-foreground">
+                    {label}
+                  </Label>
+                </div>
+              );
+            })}
+          </RadioGroup>
+          {mode === "json" && (
+            <>
+              {body.trim() !== "" && (
+                <Badge
+                  variant={problem ? "destructive" : "success"}
+                  className={cn("json-status", problem ? "bad" : "ok")}
+                >
+                  {problem ? "Invalid JSON" : "Valid JSON"}
+                </Badge>
+              )}
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                className="link-btn"
+                onClick={format}
+                disabled={problem !== null || body.trim() === ""}
+                title="Format (Shift+Alt+F)"
+              >
+                Format
+              </Button>
+            </>
+          )}
+        </div>
       )}
 
       {!methodAllowsBody && mode !== "none" && (
@@ -85,7 +114,7 @@ export function BodyEditor({ mode, body, formBody, placeholderVars, methodAllows
 
       {(mode === "json" || mode === "text") && (
         <>
-          <div className="code-editor-frame">
+          <div className="code-editor-frame overflow-hidden rounded-md border border-border bg-card">
             <CodeEditor
               value={body}
               onChange={onBodyChange}

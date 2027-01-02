@@ -1,5 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { usePageActive } from "../pageActive";
 import type { RequestLookup } from "../../lib/flows/flows";
 import { isBlockDeleteKey } from "../../lib/tools/blockUndo";
@@ -415,9 +422,9 @@ export function BlockPage({
               return (
                 <section key={sec.id} className="build-section" data-section-id={sec.id} aria-label={`Section: ${label}`}>
                   <div className="build-section-head">
-                    <input
+                    <Input
                       type="text"
-                      className="build-section-title"
+                      className="build-section-title h-7 flex-1 border-transparent bg-transparent px-1.5 text-sm font-semibold shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
                       value={sec.title}
                       placeholder={`Section ${si + 1}`}
                       aria-label={`Section ${si + 1} title`}
@@ -785,12 +792,14 @@ function AddBlockBar({
     onAdd(type);
   };
 
+  const ABOVE_SECTIONS = "__above__";
   return (
     <div className="add-block" ref={wrap}>
       <div className="add-block-bar">
-        <input
+        <Input
           ref={input}
           type="text"
+          className="h-8"
           value={text}
           placeholder="Type / to add a block"
           aria-label="Add a block: type a slash, then the block's name"
@@ -816,17 +825,28 @@ function AddBlockBar({
           }}
         />
         {sections.length > 0 && (
-          <select className="add-block-section" aria-label="Section for new block" value={sectionId} onChange={(e) => onSectionChange(e.target.value)}>
-            <option value="">Above sections</option>
-            {sections.map((s, i) => (
-              <option key={s.id} value={s.id}>
-                in {sectionTitle(s, i)}
-              </option>
-            ))}
-          </select>
+          <Select value={sectionId || ABOVE_SECTIONS} onValueChange={(v) => onSectionChange(v === ABOVE_SECTIONS ? "" : v)}>
+            <SelectTrigger className="add-block-section w-auto min-w-[9rem]" aria-label="Section for new block">
+              <SelectValue>
+                {sectionId && sections.some((s) => s.id === sectionId)
+                  ? `in ${sectionTitle(sections.find((s) => s.id === sectionId)!, sections.findIndex((s) => s.id === sectionId))}`
+                  : "Above sections"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ABOVE_SECTIONS}>Above sections</SelectItem>
+              {sections.map((s, i) => (
+                <SelectItem key={s.id} value={s.id}>
+                  in {sectionTitle(s, i)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           className="secondary"
           aria-expanded={open}
           onClick={() => {
@@ -835,32 +855,44 @@ function AddBlockBar({
           }}
         >
           Add block
-        </button>
+        </Button>
         {onAddSection && (
-          <button type="button" className="secondary" onClick={onAddSection}>
+          <Button type="button" variant="secondary" size="sm" className="secondary" onClick={onAddSection}>
             Add section
-          </button>
+          </Button>
         )}
         {sections.length > 0 && onTabsChange && (
-          <label className="check small build-tabs-toggle" title="Show sections as tabs instead of stacked collapsible sections">
-            <input type="checkbox" checked={sectionsAsTabs === true} onChange={(e) => onTabsChange(e.target.checked)} />
+          <Label className="check small build-tabs-toggle font-normal" title="Show sections as tabs instead of stacked collapsible sections">
+            <Checkbox checked={sectionsAsTabs === true} onCheckedChange={(checked) => onTabsChange(checked === true)} />
             <span>Show sections as tabs</span>
-          </label>
+          </Label>
         )}
       </div>
       {shown &&
         createPortal(
-          <ul id={listId} ref={listEl} className="add-block-list" role="listbox" aria-label="Blocks" style={place ?? { visibility: "hidden" }}>
-            {list.map((b, i) => (
-              <li key={b.type} role="option" aria-selected={i === active}>
-                <button type="button" className={i === active ? "on" : ""} onMouseEnter={() => setActive(i)} onClick={() => choose(b.type)}>
-                  <span className="add-block-name">{b.label}</span>
-                  <span className="muted small">{b.hint}</span>
-                </button>
-              </li>
-            ))}
-            {list.length === 0 && <li className="muted small add-block-none">No block called “{text.replace(/^\//, "")}”.</li>}
-          </ul>,
+          <Card className="gap-0 border-border bg-popover p-0 text-popover-foreground shadow-xl shadow-black/40" style={place ? { position: "fixed", zIndex: 1300, ...place } : { visibility: "hidden", position: "fixed" }}>
+            <ul id={listId} ref={listEl} className="add-block-list m-0 list-none p-1" aria-label="Blocks">
+              {list.map((b, i) => (
+                <li key={b.type}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                      "h-auto w-full flex-col items-start gap-0.5 rounded-md px-2.5 py-1.5 text-left font-normal transition-colors duration-75",
+                      i === active && "on bg-accent text-accent-foreground",
+                    )}
+                    onMouseEnter={() => setActive(i)}
+                    onClick={() => choose(b.type)}
+                  >
+                    <span className="add-block-name">{b.label}</span>
+                    <span className="muted small text-muted-foreground">{b.hint}</span>
+                  </Button>
+                </li>
+              ))}
+              {list.length === 0 && <li className="muted small add-block-none">No block called “{text.replace(/^\//, "")}”.</li>}
+            </ul>
+          </Card>,
           document.body,
         )}
     </div>
